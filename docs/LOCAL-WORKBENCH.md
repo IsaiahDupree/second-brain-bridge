@@ -39,6 +39,14 @@ MCP SDK and Zod dependencies. It does not invoke the hosted relay. A client
 must register it and reload its MCP configuration. Registration is not proof
 that an agent will autonomously use the result.
 
+`orion/build_index.py` is a preparatory Orion-side FTS snapshot builder. It
+checks source stability, excludes and counts symlinks, fails on oversized or
+empty input, and atomically replaces a previous complete snapshot only after
+SQLite integrity verification. Its tiny temporary-vault tests may run on the
+Mac; actual vault indexing must run as a registered authenticated Orion job.
+The job, secure staging and snapshot import are not yet registered or verified,
+so this component is not a production refresh path.
+
 Learning records require a lesson, task context, observed outcome, agent,
 project, and at least one evidence reference. Records are content-addressed,
 append-only candidate Markdown files; repeated identical submissions return
