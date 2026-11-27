@@ -395,3 +395,50 @@ and prior releases remain for rollback. This is not an automatic refresh:
 new vault changes require a new secure staging, registry update, job and import.
 Other vaults, documents and conversation sources remain incomplete; hosted
 ChatGPT and Claude use has not been verified end to end.
+
+### ChatGPT archive Orion snapshot (2026-11-27)
+
+`orion/normalize_chat_archive.py` converts a consistent private SQLite archive
+backup into one Markdown source per conversation with recorded message text.
+It retains the source conversation ID, archive coverage, and every recorded
+branch; listed-only titles are not represented as transcripts. The source
+backup was normalized on Orion to 345 conversations and 1,066 messages. The
+archive lists 4,838 conversations, of which 4,493 currently have no transcript.
+The archive may itself contain partial or excerpted conversations, so these
+figures do not imply full history coverage.
+
+The operator-pinned Orion registry was expanded to include the private staged
+archive while preserving research. Registry update receipt is
+`cmd_c44339dfe9204141b18abc416f385bdc`; its current SHA-256 is
+`febb8bf5145c281bbc3e096bcaa3b5f1a5c355f6af8eb05be1353a09329a9a68`.
+Production job `wrk_7ab5956c50ab4b659f7931f309e7c9ff` created the archive
+snapshot. The importer supports both `research` and `chatgpt-archive`, verifies
+the job and artifact pins and stores the snapshots separately. The local
+workbench and fresh MCP process returned archive results with the source title,
+conversation ID and coverage; source conversation reads can select the current
+branch or all recorded branches. The snapshot is dated and requires an explicit
+new job/import to refresh. Search snippets can originate from any recorded
+branch; clients should select all branches when investigating a match.
+
+This is searchable archive text, not a completed linked graph. The full ChatGPT
+export, Claude conversation history, document and book corpora, repository
+content, automatic updates, and hosted-client end-to-end access remain open.
+
+### Claude Code source-discovery pass (2026-11-27)
+
+With the owner's authorization for included Pro usage only, the matching Claude
+account's usage page showed the use-after-limit credits toggle off and
+auto-reload off. Three bounded, read-only Claude Code processes were run on
+Orion under that Pro account, with restricted tools, no MCP servers or session
+persistence, and a four-minute timeout. All three exited successfully. They
+reviewed a 375-name top-level Mac checkout inventory, selected research notes,
+and the documented workbench; this was source discovery, not corpus indexing.
+Their reports are retained privately under `SecondBrainBridge/claude-agent-runs`.
+
+The book review pointed to the separate Trading Knowledge and
+Bug-Bounty-Knowledge repositories; a subsequent local filename check confirmed
+Markdown books and security technique notes exist there. The review's possible
+relationships and repository groupings remain candidates, not verified graph
+edges. One evidence-linked learning candidate was recorded. Complete book text,
+chapter provenance, repository content coverage and automated ingestion have
+not been established by this pass.

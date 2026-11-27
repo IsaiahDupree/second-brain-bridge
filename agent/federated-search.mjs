@@ -63,27 +63,34 @@ async function spotlightSearch(source, terms, limit) {
   return { id: source.id, label: source.label, type: source.type, status: 'available', coverage: 'spotlight_coverage_and_freshness_unknown', results };
 }
 
-async function orionResearchSearch(terms, limit) {
+async function orionSnapshotSearch(sourceId, terms, limit) {
+  if (!['research', 'chatgpt-archive'].includes(sourceId)) throw new Error('invalid_snapshot_source');
   const dir = join(home, 'Library', 'Application Support', 'SecondBrainBridge', 'orion-snapshots');
-  const base = { id: 'orion-research', label: 'Research vault · Orion snapshot', type: 'orion_fts_snapshot' };
+  const base = sourceId === 'research' ? { id: 'orion-research', label: 'Research vault · Orion snapshot', type: 'orion_fts_snapshot' } : { id: 'orion-chatgpt-archive', label: 'ChatGPT archive · Orion snapshot', type: 'orion_fts_snapshot' };
   const info = await lstat(dir);
   if (!info.isDirectory() || info.isSymbolicLink() || info.uid !== process.getuid() || (info.mode & 0o077)) throw new Error('unsafe_snapshot_directory');
-  const manifestPath = join(dir, 'research-current.json');
+  const manifestPath = join(dir, `${sourceId}-current.json`);
   const manifestInfo = await lstat(manifestPath);
   if (!manifestInfo.isFile() || manifestInfo.isSymbolicLink() || manifestInfo.uid !== process.getuid() || (manifestInfo.mode & 0o077) || manifestInfo.size > 8192) throw new Error('unsafe_snapshot_manifest');
   const manifest = JSON.parse(await readFile(manifestPath, 'utf8'));
-  if (manifest.source_id !== 'research' || !/^[a-f0-9]{64}$/.test(manifest.sha256 || '') || manifest.file !== `research-${manifest.sha256}.sqlite`) throw new Error('snapshot_manifest_invalid');
+  if (manifest.source_id !== sourceId || !/^[a-f0-9]{64}$/.test(manifest.sha256 || '') || manifest.file !== `${sourceId}-${manifest.sha256}.sqlite`) throw new Error('snapshot_manifest_invalid');
   const path = join(dir, manifest.file), snapshotInfo = await lstat(path);
   if (!snapshotInfo.isFile() || snapshotInfo.isSymbolicLink() || snapshotInfo.uid !== process.getuid() || (snapshotInfo.mode & 0o077) || snapshotInfo.size > 8 * 1024 * 1024) throw new Error('unsafe_snapshot_file');
   const digest = createHash('sha256').update(await readFile(path)).digest('hex');
   if (digest !== manifest.sha256) throw new Error('snapshot_hash_mismatch');
-  const root = await realpath(sources.find(source => source.id === 'research').path);
-  const found = await queryOrionSnapshot(path, 'research', root, terms, limit);
+  const root = sourceId === 'research' ? await realpath(sources.find(source => source.id === 'research').path) : dir;
+  const found = await queryOrionSnapshot(path, sourceId, root, terms, limit);
   if (found.note_count !== manifest.note_count || found.lossy_notes !== manifest.lossy_notes) throw new Error('snapshot_coverage_mismatch');
-  return { ...base, status: 'available', coverage: 'dated_staged_markdown_and_text_snapshot', indexed_at: found.indexed_at,
+  const results = found.results.map(result => {
+    if (sourceId === 'research') return { ...result, snapshot_source_id: base.id };
+    const filename = basename(result.path), id = filename.replace(/\.md$/i, '');
+    if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id) || result.archive_conversation_id !== id) throw new Error('invalid_conversation_id');
+    const { path: ignoredPath, ...rest } = result;
+    return { ...rest, source_id: 'chatgpt-archive', snapshot_source_id: base.id, conversation_id: id, coverage: result.archive_coverage, url: `https://chatgpt.com/c/${id}` };
+  });
+  return { ...base, status: 'available', coverage: sourceId === 'research' ? 'dated_staged_markdown_and_text_snapshot' : 'partial_archive_all_recorded_visible_branches', indexed_at: found.indexed_at,
     job_id: /^wrk_[a-f0-9]{32}$/.test(manifest.job_id || '') ? manifest.job_id : null, transport: manifest.transport === 'authenticated_orion_worker' ? 'authenticated_orion_worker' : 'manual_orion_transfer',
-    note_count: found.note_count, lossy_notes: found.lossy_notes, manifest_sha256: found.manifest_sha256,
-    results: found.results.map(result => ({ ...result, snapshot_source_id: base.id })) };
+    note_count: found.note_count, lossy_notes: found.lossy_notes, manifest_sha256: found.manifest_sha256, results };
 }
 
 export async function searchSecondBrain(query, limit = 8, { learningRoot } = {}) {
@@ -93,9 +100,16 @@ export async function searchSecondBrain(query, limit = 8, { learningRoot } = {})
     try { return await (source.type === 'spotlight' ? spotlightSearch(source, terms, count) : snapshotSearch(source, terms, count)); }
     catch (error) { return { id: source.id, label: source.label, type: source.type, status: 'unavailable', reason: error.code || 'search_failed', results: [] }; }
   }));
-  try { resolved.push(await orionResearchSearch(terms, count)); }
+  try { resolved.push(await orionSnapshotSearch('research', terms, count)); }
   catch (error) { resolved.push({ id: 'orion-research', label: 'Research vault · Orion snapshot', type: 'orion_fts_snapshot', status: 'unavailable', reason: error.code || error.message || 'search_failed', results: [] }); }
-  try { resolved.push(await searchArchive(terms.join(' '), count)); }
+  try { resolved.push(await orionSnapshotSearch('chatgpt-archive', terms, count)); }
+  catch (error) { resolved.push({ id: 'orion-chatgpt-archive', label: 'ChatGPT archive · Orion snapshot', type: 'orion_fts_snapshot', status: 'unavailable', reason: error.code || error.message || 'search_failed', results: [] }); }
+  try {
+    const archive = await searchArchive(terms.join(' '), count);
+    resolved.push(archive);
+    const snapshot = resolved.find(source => source.id === 'orion-chatgpt-archive');
+    if (snapshot?.status === 'available') snapshot.current_archive_coverage = { conversations: archive.conversations, coverage: archive.coverage, searchable_messages: archive.searchable_messages, observed_at: archive.observed_at, note: 'Current archive inventory; the Orion snapshot is separately dated.' };
+  }
   catch { resolved.push({ id: 'chatgpt-archive', label: 'ChatGPT archive', type: 'private_local_fts', status: 'unavailable', reason: 'archive_unavailable', results: [] }); }
   try {
     const candidates = await searchLearnings(terms.join(' '), learningRoot, count);
