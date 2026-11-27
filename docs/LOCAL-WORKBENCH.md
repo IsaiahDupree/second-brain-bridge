@@ -155,3 +155,18 @@ This is a retrieval connection to an existing index, not a new bulk ingest,
 Claude conversation import, document-wide index, semantic graph, or verification
 of hosted ChatGPT or Claude access. Bulk indexing remains on Orion and no cloud
 model or upload is used. A local MCP client must reload for the added tool.
+
+## Claude Code session adapter (2026-11-27)
+
+`orion/normalize_claude_code.py` converts one stable, staged Claude Code
+JSONL file into a new Markdown source for the existing Orion FTS builder. It
+retains user/assistant text and available event, parent, session, timestamp and
+sidechain provenance; it omits tool calls/results and other content types. It
+labels its coverage as text blocks across recorded branches. It fails on invalid
+JSON, changes during reading, oversized input/output, links and existing output.
+It does not fetch Claude's hosted chat history or automatically scan or upload
+sessions. Use a private ACL-verified staging and output directory; corpus-sized
+normalization belongs on Orion. On 2026-11-27 a bounded real local session
+produced two text messages; the existing builder indexed the output and an FTS
+query matched. This was a compatibility check, not an Orion deployment or a
+full-history import.
