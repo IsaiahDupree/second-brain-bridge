@@ -1,0 +1,80 @@
+"""Private job-path routing for an additive Orion worker integration.
+
+The operator must provision and verify a protected private root before use.
+This module does not change the active worker or alter directory ACLs.
+"""
+from __future__ import annotations
+
+from pathlib import Path
+import re
+import stat
+
+JOB_ID = re.compile(r'wrk_[a-f0-9]{32}\Z')
+
+
+def entry(path: Path):
+    try:
+        info = path.lstat()
+    except FileNotFoundError:
+        return None
+    if stat.S_ISLNK(info.st_mode) or getattr(info, 'st_file_attributes', 0) & 0x400:
+        raise ValueError('job path cannot be a link or reparse point')
+    return info
+
+
+def root_path(path: Path) -> Path:
+    if not path.is_absolute() or path.resolve(strict=True) != path:
+        raise ValueError('job root must be an absolute real path')
+    info = path.lstat()
+    if not stat.S_ISDIR(info.st_mode) or stat.S_ISLNK(info.st_mode) or getattr(info, 'st_file_attributes', 0) & 0x400:
+        raise ValueError('job root must be a regular directory')
+    return path
+
+
+def job_path(shared_root: Path, private_root: Path | None, job_id: str) -> Path:
+    if not isinstance(job_id, str) or not JOB_ID.fullmatch(job_id):
+        raise ValueError('invalid job id')
+    shared = root_path(shared_root) / job_id
+    private = root_path(private_root) / job_id if private_root is not None else None
+    shared_info = entry(shared)
+    private_info = entry(private) if private is not None else None
+    if private_info is not None:
+        if shared_info is not None or not stat.S_ISDIR(private_info.st_mode):
+            raise ValueError('ambiguous or unsafe job identity')
+        return private
+    if shared_info is not None and not stat.S_ISDIR(shared_info.st_mode):
+        raise ValueError('unsafe shared job identity')
+    return shared
+
+
+def create_private_job(shared_root: Path, private_root: Path, job_id: str) -> Path:
+    if not isinstance(job_id, str) or not JOB_ID.fullmatch(job_id):
+        raise ValueError('invalid job id')
+    shared, private = root_path(shared_root), root_path(private_root)
+    if shared == private or shared in private.parents or private in shared.parents:
+        raise ValueError('private and shared job roots must be separate')
+    if entry(shared / job_id) is not None:
+        raise ValueError('job identity already exists in shared root')
+    path = private / job_id
+    path.mkdir(mode=0o700, exist_ok=False)
+    return path
+
+
+def recovery_records(shared_root: Path, private_root: Path | None) -> list[Path]:
+    roots = [root_path(shared_root)]
+    if private_root is not None:
+        private = root_path(private_root)
+        if roots[0] == private or roots[0] in private.parents or private in roots[0].parents:
+            raise ValueError('private and shared job roots must be separate')
+        roots.append(private)
+    records = []
+    ids = set()
+    for root in roots:
+        for record in sorted(root.glob('wrk_*/job.json')):
+            job_id = record.parent.name
+            parent_info, record_info = entry(record.parent), entry(record)
+            if not JOB_ID.fullmatch(job_id) or job_id in ids or not parent_info or not stat.S_ISDIR(parent_info.st_mode) or not record_info or not stat.S_ISREG(record_info.st_mode):
+                raise ValueError('ambiguous or unsafe retained job record')
+            ids.add(job_id)
+            records.append(record)
+    return records

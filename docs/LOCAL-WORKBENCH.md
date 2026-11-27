@@ -74,6 +74,14 @@ parent traversal, shares and private job-root design still need verification.
 The current shared job root must not be changed implicitly or treated as a
 safe place for plaintext vault artifacts.
 
+`orion/private_job_routing.py` prepares path selection and recovery over
+separate shared and protected job roots, rejecting identity collisions and
+links/reparse points. It is not wired into the running worker. Before wiring,
+the private root and its parent must have verified Windows ACLs, and worker
+startup, crash recovery, request-id lookup, cancellation and artifact fetching
+must be tested against the actual retained release. Both roots must remain in
+the same serialized worker queue and admission path.
+
 Learning records require a lesson, task context, observed outcome, agent,
 project, and at least one evidence reference. Records are content-addressed,
 append-only candidate Markdown files; repeated identical submissions return
