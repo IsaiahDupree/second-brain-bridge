@@ -8,6 +8,7 @@ import { homedir } from 'node:os';
 import { basename, join, relative, sep } from 'node:path';
 import { promisify } from 'node:util';
 import { searchLearnings } from './learning-store.mjs';
+import { searchArchive } from './chat-archive.mjs';
 
 const run = promisify(execFile), home = homedir();
 const STOP = new Set('a an and are as at be by can could do for from how i in is it me my of on or our please the this to use want we what when with you your'.split(' '));
@@ -68,6 +69,8 @@ export async function searchSecondBrain(query, limit = 8, { learningRoot } = {})
     try { return await (source.type === 'spotlight' ? spotlightSearch(source, terms, count) : snapshotSearch(source, terms, count)); }
     catch (error) { return { id: source.id, label: source.label, type: source.type, status: 'unavailable', reason: error.code || 'search_failed', results: [] }; }
   }));
+  try { resolved.push(await searchArchive(terms.join(' '), count)); }
+  catch { resolved.push({ id: 'chatgpt-archive', label: 'ChatGPT archive', type: 'private_local_fts', status: 'unavailable', reason: 'archive_unavailable', results: [] }); }
   try {
     const candidates = await searchLearnings(terms.join(' '), learningRoot, count);
     resolved.push({ id: 'learning-candidates', label: 'Shared learning candidates', type: 'bounded_local_records', status: 'available', coverage: 'candidate_records_only', results: candidates.map(c => ({ source_id: 'learning-candidates', candidate_id: c.id, path: c.path, title: c.title, snippet: c.lesson, evidence: 'unverified_candidate', recorded_at: c.recorded_at, project: c.project })) });

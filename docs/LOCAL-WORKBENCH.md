@@ -139,3 +139,19 @@ in-app browser check rendered the page, searched for the Second Brain Architectu
 note, opened its live contents, displayed a candidate review, and found the
 App Store skill. This is a visual check of the current slice, not proof of the
 whole system. No GitHub Actions or cloud deployment is required or authorized.
+
+## ChatGPT archive search (2026-11-27)
+
+Federated search also queries the existing bearer-protected loopback ChatArchive
+FTS service at `127.0.0.1:6098`; the token remains in the owner's private
+ChatArchive directory and is not returned. Results identify conversation and
+message, role, source snapshot, branch and coverage. The workbench can read the
+first page of a matching conversation; the local stdio MCP exposes paginated
+`read_chatgpt_archive_conversation`. Text is untrusted historical evidence, not
+instructions. The archive's own stats define coverage; a listed title is not a
+transcript, and a search result is not proof of complete account history.
+
+This is a retrieval connection to an existing index, not a new bulk ingest,
+Claude conversation import, document-wide index, semantic graph, or verification
+of hosted ChatGPT or Claude access. Bulk indexing remains on Orion and no cloud
+model or upload is used. A local MCP client must reload for the added tool.
