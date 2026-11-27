@@ -258,3 +258,12 @@ performance result for the My Passport job store. The candidate is not part
 of the previously staged release, is not deployed, and does not repair the
 currently running original worker. Its full-store performance and recovery
 semantics still require validation before any deployment.
+
+For the requested Orion-to-Mac path, the private one-note test index created by
+the direct Orion handler was copied over the existing pinned SSH connection to
+an owner-only temporary directory on the Mac. Its SHA-256 matched Orion's hash;
+`agent/orion-fts.mjs` then opened it read-only, checked source `real-note-test`
+and returned the `Home` match. The temporary copy was removed afterward. This
+verifies cross-machine artifact transfer and local querying for that one-note
+test only. It does not establish an automated artifact importer, live Orion
+queue service, full-vault coverage, or hosted-agent integration.
