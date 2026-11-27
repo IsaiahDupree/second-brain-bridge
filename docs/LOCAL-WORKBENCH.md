@@ -170,3 +170,19 @@ normalization belongs on Orion. On 2026-11-27 a bounded real local session
 produced two text messages; the existing builder indexed the output and an FTS
 query matched. This was a compatibility check, not an Orion deployment or a
 full-history import.
+
+## Orion real-note index verification (2026-11-27)
+
+The current retained worker and schema hashes still matched the inputs pinned
+by the preparation tool. A fresh private-v2 bundle was prepared and copied to
+`C:\Users\Isaia\AppData\Local\SecondBrainOrion\private\knowledge-stage-v2`.
+The recursive strict allowlist check passed for the staging tree, including its
+real test note and index. The Windows Python 3.11 runtime compiled the staged
+worker, handler, routing and builder files. Invoking the staged builder directly
+on Orion against a private copy of the actual research vault `Home.md` produced
+one note, passed SQLite integrity checking, and matched `Home` in FTS. This
+proves Windows builder compatibility and a real-note FTS lookup only; it is
+not an authenticated queue submission, a production service deployment, or a
+full-vault snapshot. The staged private test contains a copy of that note and
+its index and is retained for verification. The ACE allowlist check does not
+by itself prove effective access or absence of access through every share.
