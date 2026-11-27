@@ -61,7 +61,7 @@ async function spotlightSearch(source, terms, limit) {
   return { id: source.id, label: source.label, type: source.type, status: 'available', coverage: 'spotlight_coverage_and_freshness_unknown', results };
 }
 
-export async function searchSecondBrain(query, limit = 8) {
+export async function searchSecondBrain(query, limit = 8, { learningRoot } = {}) {
   const terms = queryTerms(query), count = Math.max(1, Math.min(Number(limit) || 8, 20));
   if (!terms.length) return { query, generated_at: new Date().toISOString(), sources: [], warning: 'No searchable terms.' };
   const resolved = await Promise.all(sources.map(async source => {
@@ -69,8 +69,8 @@ export async function searchSecondBrain(query, limit = 8) {
     catch (error) { return { id: source.id, label: source.label, type: source.type, status: 'unavailable', reason: error.code || 'search_failed', results: [] }; }
   }));
   try {
-    const candidates = await searchLearnings(terms.join(' '), undefined, count);
-    resolved.push({ id: 'learning-candidates', label: 'Shared learning candidates', type: 'bounded_local_records', status: 'available', coverage: 'candidate_records_only', results: candidates.map(c => ({ source_id: 'learning-candidates', path: c.path, title: c.title, snippet: c.lesson, evidence: 'unverified_candidate', recorded_at: c.recorded_at })) });
+    const candidates = await searchLearnings(terms.join(' '), learningRoot, count);
+    resolved.push({ id: 'learning-candidates', label: 'Shared learning candidates', type: 'bounded_local_records', status: 'available', coverage: 'candidate_records_only', results: candidates.map(c => ({ source_id: 'learning-candidates', candidate_id: c.id, path: c.path, title: c.title, snippet: c.lesson, evidence: 'unverified_candidate', recorded_at: c.recorded_at, project: c.project })) });
   } catch (error) { resolved.push({ id: 'learning-candidates', label: 'Shared learning candidates', status: 'unavailable', reason: error.code || 'search_failed', results: [] }); }
   return { query, generated_at: new Date().toISOString(), sources: resolved, warning: 'Search is incomplete by design; verify sources and freshness before relying on a result.' };
 }

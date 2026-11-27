@@ -6,7 +6,8 @@ import { join } from 'node:path';
 import { request } from 'node:http';
 import { catalogSkills, searchSkills } from './skill-catalog.mjs';
 import { createWorkbench, vaultStatus } from './workbench.mjs';
-import { getKnowledgeNote } from './federated-search.mjs';
+import { getKnowledgeNote, searchSecondBrain } from './federated-search.mjs';
+import { recordLearning, getLearning } from './learning-store.mjs';
 
 test('catalog reports missing roots, deduplicates aliases and ranks full task matches', async () => {
   const dir = await mkdtemp(join(tmpdir(), 'brain-catalog-'));
@@ -44,6 +45,19 @@ test('note reader rejects a real Markdown file outside the selected vault', asyn
   try {
     const path = join(dir, 'outside.md'); await writeFile(path, '# Outside\n');
     await assert.rejects(() => getKnowledgeNote('research', path), /outside/);
+  } finally { await rm(dir, { recursive: true, force: true }); }
+});
+
+test('federated candidate results identify the full learning record', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'brain-search-learning-'));
+  const root = join(dir, 'Shared-Agent-Learnings');
+  try {
+    const created = await recordLearning({ title: 'Amber otter fixture', lesson: 'Record the observation', context: 'Bounded test', outcome: 'Saved', evidence: ['fixture reference'], agent: 'Test', project: 'Fixture' }, root);
+    const response = await searchSecondBrain('amber otter fixture', 8, { learningRoot: root });
+    const match = response.sources.find(source => source.id === 'learning-candidates').results[0];
+    assert.equal(match.candidate_id, created.id);
+    assert.equal(match.evidence, 'unverified_candidate');
+    assert.equal((await getLearning(match.candidate_id, root)).context, 'Bounded test');
   } finally { await rm(dir, { recursive: true, force: true }); }
 });
 
