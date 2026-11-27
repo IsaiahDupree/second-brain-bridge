@@ -1,10 +1,16 @@
 # Local second-brain workbench (initial slice)
 
-Run `node agent/workbench.mjs` from this checkout and open
-`http://127.0.0.1:8842`. Set `SECONDBRAIN_WORKBENCH_PORT` to choose a port.
+Open `http://127.0.0.1:8842` on the Mac. To install or re-register its
+lightweight user LaunchAgent, run `python3 scripts/install_local_workbench.py`.
+It starts at login, restarts after an unsuccessful exit, and refuses to replace
+a different existing agent. Inspect it with
+`launchctl print gui/$(id -u)/com.isaiah.second-brain-workbench`; stop it with
+`launchctl bootout gui/$(id -u)/com.isaiah.second-brain-workbench`.
+Alternatively run `node agent/workbench.mjs` manually with
+`SECONDBRAIN_WORKBENCH_PORT` set to an unused port.
 The process binds IPv4 loopback and rejects non-local Host headers. Reads reject
 Origin headers; candidate and review writes require the exact local Origin,
-JSON content, and a per-process session token. It does not start automatically.
+JSON content, and a per-process session token.
 
 The view inventories skill metadata from installed local roots and plugin
 cache roots, deduplicating identical real paths. Search uses exact-token ranking
