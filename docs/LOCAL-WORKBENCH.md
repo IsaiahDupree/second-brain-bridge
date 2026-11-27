@@ -16,20 +16,30 @@ frontmatter and does not index every possible skill format.
 The vault panel checks whether the two configured vault roots exist and reads
 the existing bridge SQLite snapshot metadata read-only. Snapshot age is not
 proof of live vault coverage. The workbench does not refresh an index, scan
-the vaults, connect to a relay, or write memory. All four agent statuses are
+the vaults, connect to a relay, or write memory. It displays recent learning
+candidates from `~/.memory/vault/Shared-Agent-Learnings`. All four agent statuses are
 explicitly unverified here. The hosted ChatGPT relay and its local poller have
 not been restored by this change.
 
-`server/local-skills-mcp.mjs` offers `discover_skills` and
-`skill_catalog_status` over local stdio, using the existing server package's
+`server/local-skills-mcp.mjs` offers `discover_skills`, `skill_catalog_status`,
+and candidate learning record/read/list tools over local stdio, using the existing server package's
 MCP SDK and Zod dependencies. It does not invoke the hosted relay. A client
 must register it and reload its MCP configuration. Registration is not proof
 that an agent will autonomously use the result.
 
+Learning records require a lesson, task context, observed outcome, agent,
+project, and at least one evidence reference. Records are content-addressed,
+append-only candidate Markdown files; repeated identical submissions return
+the existing record. A matching ID checks record integrity, not the truth of
+its contents. Do not put credentials or verification codes in these records.
+Candidates are never automatically promoted to durable instructions. Local
+listing is bounded and deliberately fails if the candidate directory grows
+beyond its documented safety limit; scalable indexing belongs on Orion.
+
 Run bounded local checks:
 
 ```sh
-node --test agent/test-workbench.mjs server/test-local-skills.mjs
+node --test agent/test-workbench.mjs agent/test-learning-store.mjs server/test-local-skills.mjs
 node --test agent/test-agent-unit.mjs
 ```
 

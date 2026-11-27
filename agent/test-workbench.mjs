@@ -41,6 +41,8 @@ test('loopback workbench serves live catalog and rejects hostile hosts and write
     const status = await (await fetch(base + '/api/status')).json();
     assert.equal(status.sources.length, 2); assert.ok(status.catalog.count > 0);
     assert.ok(status.agents.every(a => a.state === 'not_tested_here'));
+    const learnings = await (await fetch(base + '/api/learnings')).json();
+    assert.ok(Array.isArray(learnings.candidates));
     const skills = await (await fetch(base + '/api/skills?q=app%20store%20ship')).json();
     assert.ok(skills.results.some(s => s.name === 'app-store-ship'));
     const hostileHost = await new Promise((resolve, reject) => {

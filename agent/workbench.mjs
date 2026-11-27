@@ -7,6 +7,7 @@ import { homedir } from 'node:os';
 import { join, dirname } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { catalogSkills, defaultSkillRoots, searchSkills } from './skill-catalog.mjs';
+import { listLearnings } from './learning-store.mjs';
 
 const home = homedir();
 const ui = readFileSync(join(dirname(fileURLToPath(import.meta.url)), 'workbench.html'));
@@ -58,7 +59,8 @@ export function createWorkbench() {
     try {
       if (url.pathname === '/') { res.writeHead(200, { ...headers, 'Content-Type': 'text/html; charset=utf-8' }); return res.end(ui); }
       if (url.pathname === '/api/health') { res.writeHead(200, { ...headers, 'Content-Type': 'application/json' }); return res.end(JSON.stringify({ ok: true, service: 'second-brain-workbench' })); }
-      if (url.pathname === '/api/status') { res.writeHead(200, { ...headers, 'Content-Type': 'application/json' }); return res.end(JSON.stringify(await snapshot())); }
+      if (url.pathname === '/api/status') { const data = await snapshot(); res.writeHead(200, { ...headers, 'Content-Type': 'application/json' }); return res.end(JSON.stringify(data)); }
+      if (url.pathname === '/api/learnings') { const candidates = await listLearnings(undefined, 20); res.writeHead(200, { ...headers, 'Content-Type': 'application/json' }); return res.end(JSON.stringify({ candidates })); }
       if (url.pathname === '/api/skills') {
         const catalog = await catalogSkills(await defaultSkillRoots());
         const query = (url.searchParams.get('q') || '').slice(0, 300);
