@@ -1,0 +1,85 @@
+const { Plugin, ItemView } = require('obsidian');
+const VIEW = 'second-brain-node-status';
+const PAGE_SIZE = 50;
+
+class NodeStatusView extends ItemView {
+  constructor(leaf) { super(leaf); this.page = 0; this.query = ''; this.selected = null; }
+  getViewType() { return VIEW; }
+  getDisplayText() { return 'Second Brain Node Status'; }
+  getIcon() { return 'network'; }
+  async onOpen() { this.render(); }
+  render() {
+    const root = this.contentEl;
+    root.empty();
+    root.addClass('sb-node-status');
+    const files = this.app.vault.getMarkdownFiles().slice().sort((a,b) => a.path.localeCompare(b.path));
+    root.createEl('h2', {text: 'Second Brain nodes'});
+    root.createEl('p', {text: `${files.length.toLocaleString()} Markdown notes in this vault`});
+    root.createEl('p', {text: 'Graph filters, attachments, tags and unresolved links can make the visible graph count different.', cls: 'sb-note'});
+    const search = root.createEl('input', {type: 'search', placeholder: 'Filter notes by name or path'});
+    search.value = this.query;
+    search.addEventListener('change', () => { this.query = search.value.trim(); this.page = 0; this.render(); });
+    search.addEventListener('keydown', e => { if (e.key === 'Enter') { this.query = search.value.trim(); this.page = 0; this.render(); } });
+    const filtered = files.filter(f => f.path.toLowerCase().includes(this.query.toLowerCase()));
+    const pages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
+    this.page = Math.min(this.page, pages - 1);
+    root.createEl('p', {text: `${filtered.length.toLocaleString()} matching notes · page ${this.page + 1} of ${pages}`});
+    const nav = root.createDiv({cls: 'sb-nav'});
+    const prev = nav.createEl('button', {text: 'Previous'}); prev.disabled = this.page === 0;
+    prev.onclick = () => { this.page--; this.render(); };
+    const next = nav.createEl('button', {text: 'Next'}); next.disabled = this.page + 1 >= pages;
+    next.onclick = () => { this.page++; this.render(); };
+    const refresh = nav.createEl('button', {text: 'Refresh'}); refresh.onclick = () => this.render();
+    const list = root.createEl('ul', {cls: 'sb-node-list'});
+    for (const file of filtered.slice(this.page * PAGE_SIZE, (this.page + 1) * PAGE_SIZE)) {
+      const item = list.createEl('li');
+      const button = item.createEl('button', {text: file.path, cls: 'sb-node-button'});
+      button.onclick = () => { this.selected = file.path; this.render(); };
+    }
+    if (this.selected) this.renderDetails(root, this.selected);
+  }
+  renderDetails(root, path) {
+    const file = this.app.vault.getAbstractFileByPath(path);
+    const section = root.createEl('section', {cls: 'sb-details'});
+    section.createEl('h3', {text: 'Selected note'});
+    if (!file || !file.stat) { section.createEl('p', {text: 'This note is no longer in the vault.'}); return; }
+    section.createEl('p', {text: file.path});
+    const open = section.createEl('button', {text: 'Open note'});
+    open.onclick = () => this.app.workspace.getLeaf(false).openFile(file);
+    const cache = this.app.metadataCache.getFileCache(file);
+    section.createEl('p', {text: `Modified: ${new Date(file.stat.mtime).toLocaleString()} · Size: ${file.stat.size.toLocaleString()} bytes`});
+    if (!cache) { section.createEl('p', {text: 'Metadata is not yet available in Obsidian’s index.'}); return; }
+    const resolved = this.app.metadataCache.resolvedLinks || {};
+    const unresolved = this.app.metadataCache.unresolvedLinks || {};
+    const out = Object.entries(resolved[path] || {});
+    const missing = Object.entries(unresolved[path] || {});
+    const incoming = Object.entries(resolved).filter(([, targets]) => targets && targets[path]).map(([source, targets]) => [source, targets[path]]);
+    const frontTags = cache.frontmatter && cache.frontmatter.tags;
+    const tags = [...new Set([...(cache.tags || []).map(t => t.tag), ...(Array.isArray(frontTags) ? frontTags : typeof frontTags === 'string' ? [frontTags] : [])])];
+    section.createEl('p', {text: `Outgoing linked notes: ${out.length} · Incoming linked notes: ${incoming.length} · Unresolved targets: ${missing.length}`});
+    section.createEl('p', {text: `Tags: ${tags.length ? tags.join(', ') : 'none indexed'}`});
+    section.createEl('p', {text: `Headings: ${(cache.headings || []).length} · Embeds: ${(cache.embeds || []).length}`});
+    this.linkList(section, 'Outgoing links', out);
+    this.linkList(section, 'Incoming links', incoming);
+    this.linkList(section, 'Unresolved links', missing);
+  }
+  linkList(parent, label, entries) {
+    const details = parent.createEl('details');
+    details.createEl('summary', {text: `${label} (${entries.length})`});
+    if (!entries.length) { details.createEl('p', {text: 'None indexed.'}); return; }
+    const list = details.createEl('ul');
+    for (const [name, count] of entries) list.createEl('li', {text: `${name} (${count})`});
+  }
+}
+module.exports = class NodeStatusPlugin extends Plugin {
+  async onload() {
+    this.registerView(VIEW, leaf => new NodeStatusView(leaf));
+    this.addCommand({id: 'open-node-status', name: 'Open node status', callback: () => this.activate()});
+    this.addRibbonIcon('network', 'Open node status', () => this.activate());
+  }
+  async activate() {
+    let leaf = this.app.workspace.getLeavesOfType(VIEW)[0];
+    if (!leaf) { leaf = this.app.workspace.getRightLeaf(false); if (!leaf) return; await leaf.setViewState({type: VIEW, active: true}); }
+    this.app.workspace.revealLeaf(leaf);
+  }
+};

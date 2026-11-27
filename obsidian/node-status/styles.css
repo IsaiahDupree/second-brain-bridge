@@ -1,0 +1,6 @@
+.sb-node-status input { width: 100%; }
+.sb-node-status .sb-note { color: var(--text-muted); font-size: var(--font-smallest); }
+.sb-node-status .sb-nav { display: flex; gap: 0.4em; }
+.sb-node-status .sb-node-list { padding-left: 0; list-style: none; max-height: 32vh; overflow: auto; }
+.sb-node-status .sb-node-button { display: block; width: 100%; height: auto; text-align: left; white-space: normal; overflow-wrap: anywhere; }
+.sb-node-status .sb-details { border-top: 1px solid var(--background-modifier-border); overflow-wrap: anywhere; }
