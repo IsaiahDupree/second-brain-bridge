@@ -210,3 +210,19 @@ registry location and ACL checker pin, but has not been installed as the
 scheduled-task action. Runtime copy and import alone do not prove startup,
 queue behavior, artifact access, or rollback. The old release and old launcher
 remain in place.
+
+### Service switch incident (2026-11-27)
+
+Attempted the scheduled-task switch after both queues reported idle. The switch
+process returned `CalledProcessError`; its rollback verification returned
+`failed_RuntimeError`. Subsequent independent inspection found the scheduled
+task action and general capabilities still pointed to the original
+`orion-control-plane-u-bolt-clamp-af44a8ae1837` release, and `/api/health`
+responded. However, `workers.capabilities` and `workers.status` requests timed
+out after the attempt. Health is not evidence that worker operations recovered.
+The precise switch error was not preserved by the attempt, so its cause is not
+established. Do not retry the switch or restart the service while the worker
+state remains uncertain. Reconcile the worker recovery and inspect queue/job
+state first; a 180-second read-only status request was started to observe it.
+The attempted switch helper remains an unvalidated private-stage artifact, not
+an approved deployment procedure.
