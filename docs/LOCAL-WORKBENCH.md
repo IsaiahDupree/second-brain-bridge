@@ -293,3 +293,21 @@ was no longer running on a subsequent check. A separate warm comparison found
 mean these numbers do not predict cold restart performance. A prior independent
 full read measured 931.2 seconds before this warm-cache run. The candidate
 remains undeployed; switching still needs a validated rollback and queue gate.
+
+### V3 isolated release acceptance (2026-11-27)
+
+A new hash-checked retained release,
+`C:\orion\releases\orion-control-plane-secondbrain-20261127-v3`, was
+prepared from the current original worker and launcher. The private v3 stage
+passed the recursive ACL allowlist check. On Orion, the actual v3 worker class
+started without a queue thread against 12 private copies of real terminal job
+records; statuses and request-ID lookups matched. A separate ephemeral Orion
+API on loopback port 18791, using a private temporary control home, token and
+copied terminal job, passed health and authenticated `workers.status`; its
+process and temporary data were cleaned up. An isolated scheduled-task test
+cloned the current action into a newly created task with no trigger, changed it
+to v3, restored it and deleted only that temporary task; its absence was
+verified and the control-plane receipt is `cmd_b40c3f5b19e64eef808656ba5ba40115`.
+None of these tests switched or restarted the live task, proved production
+queue submission, or established why the earlier live switch failed. The
+current live worker remains the original release.
