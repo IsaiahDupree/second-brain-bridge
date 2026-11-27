@@ -14,15 +14,22 @@ skills. It currently requires a one-line name and description in YAML
 frontmatter and does not index every possible skill format.
 
 The vault panel checks whether the two configured vault roots exist and reads
-the existing bridge SQLite snapshot metadata read-only. Snapshot age is not
-proof of live vault coverage. The workbench does not refresh an index, scan
-the vaults, connect to a relay, or write memory. It displays recent learning
+the existing bridge SQLite snapshot metadata read-only. Search uses that dated
+snapshot for agent memory, macOS Spotlight's existing index for the research
+vault, and the bounded candidate store. Spotlight indexing coverage and
+freshness are unknown. Snapshot age is not proof of live vault coverage.
+The workbench does not refresh an index, crawl the vaults, connect to a relay,
+or write memory. Snapshot search refuses indexes larger than 32 MiB or 10,000
+notes on the Mac; larger-scale indexing and search need an Orion path. Spotlight
+search reads at most 20 live note prefixes (32 KiB each) and labels them as
+such. It displays recent learning
 candidates from `~/.memory/vault/Shared-Agent-Learnings`. All four agent statuses are
 explicitly unverified here. The hosted ChatGPT relay and its local poller have
 not been restored by this change.
 
 `server/local-skills-mcp.mjs` offers `discover_skills`, `skill_catalog_status`,
-and candidate learning record/read/list tools over local stdio, using the existing server package's
+`search_second_brain`, `get_knowledge_note`, and candidate learning tools over
+local stdio, using the existing server package's
 MCP SDK and Zod dependencies. It does not invoke the hosted relay. A client
 must register it and reload its MCP configuration. Registration is not proof
 that an agent will autonomously use the result.
@@ -44,7 +51,7 @@ node --test agent/test-agent-unit.mjs
 ```
 
 Still required for the overall goal: accessible and fresh knowledge retrieval
-across the two vaults under Orion placement, a traceable learning and promotion
+with established coverage across the two vaults under Orion placement, a traceable learning and promotion
 workflow, real per-agent end-to-end read/write receipts including ChatGPT and
 Claude, a truthful visual presentation of those receipts, and rendered UI
 verification. No GitHub Actions or cloud deployment is required or authorized.

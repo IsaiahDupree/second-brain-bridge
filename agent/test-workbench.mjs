@@ -6,6 +6,7 @@ import { join } from 'node:path';
 import { request } from 'node:http';
 import { catalogSkills, searchSkills } from './skill-catalog.mjs';
 import { createWorkbench, vaultStatus } from './workbench.mjs';
+import { getKnowledgeNote } from './federated-search.mjs';
 
 test('catalog reports missing roots, deduplicates aliases and ranks full task matches', async () => {
   const dir = await mkdtemp(join(tmpdir(), 'brain-catalog-'));
@@ -31,6 +32,14 @@ test('unavailable vault is explicit and does not create an index', async () => {
   assert.equal(result.available, false); assert.equal(result.index, null);
 });
 
+test('note reader rejects a real Markdown file outside the selected vault', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'brain-outside-'));
+  try {
+    const path = join(dir, 'outside.md'); await writeFile(path, '# Outside\n');
+    await assert.rejects(() => getKnowledgeNote('research', path), /outside/);
+  } finally { await rm(dir, { recursive: true, force: true }); }
+});
+
 test('loopback workbench serves live catalog and rejects hostile hosts and writes', async () => {
   const server = createWorkbench();
   await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
@@ -43,6 +52,8 @@ test('loopback workbench serves live catalog and rejects hostile hosts and write
     assert.ok(status.agents.every(a => a.state === 'not_tested_here'));
     const learnings = await (await fetch(base + '/api/learnings')).json();
     assert.ok(Array.isArray(learnings.candidates));
+    const recall = await (await fetch(base + '/api/search?q=second%20brain%20architecture')).json();
+    assert.ok(recall.sources.some(source => source.id === 'research' && source.results.some(note => note.title === 'Second Brain Architecture')));
     const skills = await (await fetch(base + '/api/skills?q=app%20store%20ship')).json();
     assert.ok(skills.results.some(s => s.name === 'app-store-ship'));
     const hostileHost = await new Promise((resolve, reject) => {

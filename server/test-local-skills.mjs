@@ -16,5 +16,15 @@ test('local MCP discovers real installed skill metadata over stdio', async () =>
     const data = JSON.parse(result.content[0].text);
     assert.ok(data.results.some(item => item.name === 'app-store-ship'));
     assert.ok(data.sources.some(source => source.available));
+    const recall = await client.callTool({ name: 'search_second_brain', arguments: { query: 'second brain architecture', limit: 8 } });
+    assert.notEqual(recall.isError, true);
+    const memory = JSON.parse(recall.content[0].text);
+    assert.ok(memory.sources.some(source => source.id === 'research' && source.results.some(note => note.title === 'Second Brain Architecture')));
+    assert.ok(memory.sources.some(source => source.id === 'agent-memory' && source.coverage === 'dated_snapshot_not_current_vault'));
+    const note = memory.sources.find(source => source.id === 'research').results.find(item => item.title === 'Second Brain Architecture');
+    const read = await client.callTool({ name: 'get_knowledge_note', arguments: { source_id: 'research', path: note.path } });
+    assert.match(JSON.parse(read.content[0].text).body, /Prior research/);
+    const outside = await client.callTool({ name: 'get_knowledge_note', arguments: { source_id: 'research', path: '/etc/hosts' } });
+    assert.equal(outside.isError, true);
   } finally { await client.close(); }
 });
