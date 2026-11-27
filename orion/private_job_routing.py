@@ -6,10 +6,37 @@ This module does not change the active worker or alter directory ACLs.
 from __future__ import annotations
 
 from pathlib import Path
+import hashlib
 import re
 import stat
 
 JOB_ID = re.compile(r'wrk_[a-f0-9]{32}\Z')
+
+
+def bind_private_root(shared_root: Path, private_root: Path | None) -> None:
+    """Remember an enabled root so a lost configuration cannot hide history.
+
+    This detects accidental configuration loss; the shared directory's ACL is
+    not a trust boundary against an administrator altering this marker.
+    """
+    marker = root_path(shared_root) / '.knowledge-private-root.sha256'
+    info = entry(marker)
+    if info is not None and not stat.S_ISREG(info.st_mode):
+        raise ValueError('unsafe private root marker')
+    if private_root is None:
+        if info is not None:
+            raise RuntimeError('private job history is configured but its root is unavailable')
+        return
+    root = root_path(private_root)
+    expected = hashlib.sha256(str(root).encode('utf-8')).hexdigest() + '\n'
+    if info is None:
+        try:
+            with marker.open('x', encoding='ascii') as handle:
+                handle.write(expected)
+        except FileExistsError:
+            pass
+    if marker.read_text(encoding='ascii') != expected:
+        raise RuntimeError('private job root does not match the retained configuration')
 
 
 def entry(path: Path):

@@ -2,10 +2,24 @@ from pathlib import Path
 import tempfile
 import unittest
 
-from private_job_routing import create_private_job, job_path, recovery_records
+from private_job_routing import bind_private_root, create_private_job, job_path, recovery_records
 
 
 class PrivateRoutingTest(unittest.TestCase):
+    def test_restart_rejects_lost_or_changed_private_root(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            shared, private, other = (root / name for name in ('shared', 'private', 'other'))
+            for directory in (shared, private, other):
+                directory.mkdir()
+            bind_private_root(shared, None)
+            bind_private_root(shared, private)
+            bind_private_root(shared, private)
+            with self.assertRaisesRegex(RuntimeError, 'unavailable'):
+                bind_private_root(shared, None)
+            with self.assertRaisesRegex(RuntimeError, 'does not match'):
+                bind_private_root(shared, other)
+
     def test_private_and_existing_jobs_recover_without_shadowing(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp).resolve()

@@ -34,7 +34,7 @@ def prepare(worker: Path, schema: Path, worker_sha: str, schema_sha: str, output
         ('        input_sha = None\n',
          '        input_sha = None\n        if job_type == "knowledge.vault_index":\n            input_sha = normalized["registry_sha256"]\n'),
         ('        self.jobs_root.mkdir(parents=True, exist_ok=True)\n',
-         '        self.jobs_root.mkdir(parents=True, exist_ok=True)\n        self.private_jobs_root = knowledge_worker.configured_private_root()\n'),
+         '        self.jobs_root.mkdir(parents=True, exist_ok=True)\n        self.private_jobs_root = knowledge_worker.configured_private_root()\n        private_job_routing.bind_private_root(self.jobs_root, self.private_jobs_root)\n'),
         ('        return self.jobs_root / job_id\n',
          '        return private_job_routing.job_path(self.jobs_root, self.private_jobs_root, job_id)\n'),
         ('        for path in sorted(self.jobs_root.glob("wrk_*/job.json")):\n',
