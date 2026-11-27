@@ -267,3 +267,15 @@ and returned the `Home` match. The temporary copy was removed afterward. This
 verifies cross-machine artifact transfer and local querying for that one-note
 test only. It does not establish an automated artifact importer, live Orion
 queue service, full-vault coverage, or hosted-agent integration.
+
+### Worker service recovered (2026-11-27)
+
+The original Orion API eventually returned `workers.status` for the observed
+video job as `succeeded`, and `workers.capabilities` reported no active or
+queued worker jobs and no `knowledge.vault_index` registration. The independent
+read-only diagnostic completed normally: it read 6,609 retained `job.json`
+files from 6,614 job directories in 931.2 seconds on My Passport. This supports
+slow retained-history I/O as a recovery concern, but does not by itself prove
+which part of the original worker delayed its API. Do not restart solely to
+repeat that observation. The original service is recovered; the new indexing
+job and full second-brain integration are still not deployed.
