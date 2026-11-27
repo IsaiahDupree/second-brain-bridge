@@ -1,0 +1,53 @@
+import hashlib
+import json
+import os
+from pathlib import Path
+import sys
+import tempfile
+import unittest
+
+import knowledge_worker as worker
+
+
+class RegisteredWorkerTest(unittest.TestCase):
+    def test_real_registry_and_pins_fail_closed_on_change(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            source = root / 'vault'
+            source.mkdir()
+            (source / 'note.md').write_text('# Evidence\n')
+            builder = root / 'builder.py'
+            builder.write_text('print("test")\n')
+            python = Path(sys.executable).resolve()
+            builder_hash = worker.sha(builder)
+            registry = root / 'registry.json'
+            registry.write_text(json.dumps({'schema_version': '1.0', 'vaults': {'test-vault': {
+                'source_root': str(source), 'builder_path': str(builder), 'builder_sha256': builder_hash,
+                'python_path': str(python), 'python_sha256': worker.sha(python),
+                'handler_sha256': worker.sha(Path(worker.__file__).resolve()),
+            }}}))
+            registry_hash = hashlib.sha256(registry.read_bytes()).hexdigest()
+            previous = os.environ.get('ORION_KNOWLEDGE_INDEX_REGISTRY')
+            os.environ['ORION_KNOWLEDGE_INDEX_REGISTRY'] = str(registry)
+            try:
+                params = {'vault_id': 'test-vault', 'registry_sha256': registry_hash, 'builder_sha256': builder_hash, 'timeout_sec': 90}
+                normalized, profile, vram = worker.validate(params, root)
+                self.assertEqual(normalized, params)
+                self.assertEqual((profile, vram), ('cpu-heavy', 0))
+                if sys.platform != 'win32':
+                    with self.assertRaisesRegex(RuntimeError, 'requires Orion Windows'):
+                        worker.command({'params': normalized}, root, root, {})
+                with self.assertRaisesRegex(ValueError, 'only registered'):
+                    worker.validate({**params, 'source_root': '/etc'}, root)
+                builder.write_text('print("changed")\n')
+                with self.assertRaisesRegex(ValueError, 'builder hash mismatch'):
+                    worker.validate(params, root)
+            finally:
+                if previous is None:
+                    del os.environ['ORION_KNOWLEDGE_INDEX_REGISTRY']
+                else:
+                    os.environ['ORION_KNOWLEDGE_INDEX_REGISTRY'] = previous
+
+
+if __name__ == '__main__':
+    unittest.main()

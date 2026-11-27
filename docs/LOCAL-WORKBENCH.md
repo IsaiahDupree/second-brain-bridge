@@ -54,6 +54,13 @@ must be protected by verified ACLs; POSIX mode bits are not an ACL guarantee.
 it validates the source identifier and note paths and uses the FTS index rather
 than scanning the vault. It is not yet connected to the workbench's live source
 selection. A small cross-language fixture verifies builder/query compatibility.
+`orion/knowledge_worker.py` and `orion/prepare_worker_extension.py` prepare an
+additive, hash-bound worker extension using a private operator registry. The
+preparation tool only writes a new staging directory and never modifies the
+running release. On 2026-11-27 preparation against the actual running worker
+and schema preserved all 26 existing job types and added one type. This proves
+source transformation only: it does not verify Windows execution, ACLs,
+staging, deployment, artifact import or live capability registration.
 
 Learning records require a lesson, task context, observed outcome, agent,
 project, and at least one evidence reference. Records are content-addressed,
