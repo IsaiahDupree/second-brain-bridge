@@ -198,3 +198,15 @@ not admission through the live HTTP queue. The video-analysis job running in
 the shared worker prevented a service switch during this check; it was not
 interrupted. Production registration, queue lifecycle, safe restart/rollback,
 and full vault indexing remain unverified.
+
+`orion/prepare_runtime_release.py` was executed on Orion to create retained
+release `C:\orion\releases\orion-control-plane-secondbrain-20261127-v2` from
+the running release, with hash-verified staged components and a separately
+pinned copy of the real launcher. It wrote a control-plane receipt and did not
+switch the service. Importing the new worker using the actual Windows Python
+succeeded and advertised 27 job types, including `knowledge.vault_index`; the
+running worker advertised 26. The launcher sets the private jobs root,
+registry location and ACL checker pin, but has not been installed as the
+scheduled-task action. Runtime copy and import alone do not prove startup,
+queue behavior, artifact access, or rollback. The old release and old launcher
+remain in place.
