@@ -6,7 +6,9 @@ This module does not change the active worker or alter directory ACLs.
 from __future__ import annotations
 
 from pathlib import Path
+from concurrent.futures import ThreadPoolExecutor
 import hashlib
+import os
 import re
 import stat
 
@@ -96,12 +98,30 @@ def recovery_records(shared_root: Path, private_root: Path | None) -> list[Path]
         roots.append(private)
     records = []
     ids = set()
-    for root in roots:
-        for record in sorted(root.glob('wrk_*/job.json')):
-            job_id = record.parent.name
-            parent_info, record_info = entry(record.parent), entry(record)
-            if not JOB_ID.fullmatch(job_id) or job_id in ids or not parent_info or not stat.S_ISDIR(parent_info.st_mode) or not record_info or not stat.S_ISREG(record_info.st_mode):
-                raise ValueError('ambiguous or unsafe retained job record')
-            ids.add(job_id)
-            records.append(record)
+
+    def inspect(parent: Path) -> Path | None:
+        record = parent / 'job.json'
+        try:
+            record.lstat()
+        except (FileNotFoundError, NotADirectoryError):
+            return None
+        parent_info, record_info = entry(parent), entry(record)
+        if not JOB_ID.fullmatch(parent.name) or not parent_info or not stat.S_ISDIR(parent_info.st_mode) or not record_info or not stat.S_ISREG(record_info.st_mode):
+            raise ValueError('ambiguous or unsafe retained job record')
+        return record
+
+    # Bound parallel metadata reads while retaining deterministic replay order.
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        for root in roots:
+            with os.scandir(root) as entries:
+                parents = sorted((root / item.name for item in entries if item.name.startswith('wrk_')), key=lambda path: path.name)
+            for start in range(0, len(parents), 32):
+                for record in pool.map(inspect, parents[start:start + 32]):
+                    if record is None:
+                        continue
+                    job_id = record.parent.name
+                    if job_id in ids:
+                        raise ValueError('ambiguous or unsafe retained job record')
+                    ids.add(job_id)
+                    records.append(record)
     return records

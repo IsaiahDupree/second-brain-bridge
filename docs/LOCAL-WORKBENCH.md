@@ -246,3 +246,15 @@ the separate diagnostic process continued increasing its read count. These
 counters establish activity, not the path being accessed or a proven cause.
 The full read-only diagnostic is still live; continue observing its existing
 handle rather than starting another scan or restarting the service.
+
+A candidate optimization for the *prepared private worker* now uses
+`os.scandir` and four bounded metadata-reading threads to discover retained
+records in batches of 32 while preserving ordering and link/duplicate checks.
+Nine local Orion-component tests pass. On Orion Windows, the old and candidate
+functions returned the same ordered list for 30 copies of real job records in
+an isolated private directory. Both completed below the displayed 0.01-second
+resolution there; this is a correctness check on private SSD staging, not a
+performance result for the My Passport job store. The candidate is not part
+of the previously staged release, is not deployed, and does not repair the
+currently running original worker. Its full-store performance and recovery
+semantics still require validation before any deployment.

@@ -40,6 +40,22 @@ class PrivateRoutingTest(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, 'ambiguous'):
                 recovery_records(shared, private)
 
+    def test_recovery_order_and_unsafe_record_fail_closed(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            shared, private = root / 'shared', root / 'private'
+            shared.mkdir(); private.mkdir()
+            for suffix in ('b', 'a'):
+                directory = shared / ('wrk_' + suffix * 32)
+                directory.mkdir(); (directory / 'job.json').write_text('{}')
+            (shared / ('wrk_' + 'c' * 32)).mkdir()
+            self.assertEqual([p.parent.name for p in recovery_records(shared, private)],
+                             ['wrk_' + 'a' * 32, 'wrk_' + 'b' * 32])
+            unsafe = private / ('wrk_' + 'd' * 32)
+            unsafe.mkdir(); (unsafe / 'job.json').symlink_to(shared / ('wrk_' + 'a' * 32) / 'job.json')
+            with self.assertRaisesRegex(ValueError, 'link or reparse'):
+                recovery_records(shared, private)
+
     def test_rejects_invalid_ids_and_dangling_symlink(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp).resolve()
