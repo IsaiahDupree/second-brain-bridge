@@ -13,11 +13,12 @@ from pathlib import Path
 import platform
 import re
 import stat
+import subprocess
 
 PARAMETERS = ['vault_id', 'registry_sha256', 'builder_sha256', 'timeout_sec']
 ID = re.compile(r'[a-z0-9][a-z0-9-]{0,63}\Z')
 HEX = re.compile(r'[a-f0-9]{64}\Z')
-FIELDS = {'source_root', 'builder_path', 'builder_sha256', 'python_path', 'python_sha256', 'handler_sha256'}
+FIELDS = {'source_root', 'builder_path', 'builder_sha256', 'python_path', 'python_sha256', 'handler_sha256', 'acl_checker_path', 'acl_checker_sha256'}
 
 
 def sha(path: Path) -> str:
@@ -65,8 +66,8 @@ def registered(vault_id: str, expected_registry: str, expected_builder: str) -> 
     if not isinstance(entry, dict) or set(entry) != FIELDS:
         raise ValueError('vault is not registered with complete pins')
     source = safe_path(entry['source_root'], directory=True)
-    builder, python = safe_path(entry['builder_path']), safe_path(entry['python_path'])
-    if source in builder.parents or source in python.parents:
+    builder, python, checker = safe_path(entry['builder_path']), safe_path(entry['python_path']), safe_path(entry['acl_checker_path'])
+    if any(source in path.parents for path in (builder, python, checker)):
         raise ValueError('executable files must be outside the staged vault')
     if entry['builder_sha256'] != expected_builder or sha(builder) != expected_builder:
         raise ValueError('builder hash mismatch')
@@ -74,6 +75,8 @@ def registered(vault_id: str, expected_registry: str, expected_builder: str) -> 
         raise ValueError('Python runtime hash mismatch')
     if not isinstance(entry['handler_sha256'], str) or not HEX.fullmatch(entry['handler_sha256']) or sha(Path(__file__).resolve()) != entry['handler_sha256']:
         raise ValueError('handler hash mismatch')
+    if not isinstance(entry['acl_checker_sha256'], str) or not HEX.fullmatch(entry['acl_checker_sha256']) or sha(checker) != entry['acl_checker_sha256']:
+        raise ValueError('ACL checker hash mismatch')
     return entry
 
 
@@ -95,5 +98,30 @@ def command(job: dict, job_dir: Path, input_root: Path, environment: dict) -> tu
     if platform.system() != 'Windows':
         raise RuntimeError('knowledge indexing worker requires Orion Windows')
     entry = registered(params['vault_id'], params['registry_sha256'], params['builder_sha256'])
+    out = safe_path(str(job_dir / 'out'), directory=True)
+    if any(out.iterdir()):
+        raise ValueError('job output directory must be empty')
+    powershell = Path(os.environ['SystemRoot']) / 'System32' / 'WindowsPowerShell' / 'v1.0' / 'powershell.exe'
+    # A private child is insufficient if another principal can replace it
+    # through a writable parent. Do not tighten the shared root implicitly.
+    job_parent = safe_path(str(job_dir.parent), directory=True)
+    for path, recurse, harden in [(entry['source_root'], True, False), (str(registry_path()), False, False),
+                                  (str(job_parent), False, False), (str(job_dir), False, False), (str(out), False, True)]:
+        args = [str(powershell), '-NoProfile', '-NonInteractive', '-File', entry['acl_checker_path'], '-Path', path]
+        if recurse:
+            args.append('-Recurse')
+        if harden:
+            args.append('-HardenEmpty')
+        check = subprocess.run(args, capture_output=True, text=True, timeout=180, check=False)
+        if check.returncode != 0:
+            raise RuntimeError('private ACL inspection failed')
+        try:
+            result = json.loads(check.stdout)
+        except ValueError as error:
+            raise RuntimeError('invalid private ACL inspection output') from error
+        if result.get('private_allowlist_pass') is not True:
+            raise RuntimeError('private ACL inspection rejected a source, registry or output path')
+    if any(out.iterdir()):
+        raise ValueError('job output directory changed during ACL preparation')
     job['runtime'] = {'vault_id': params['vault_id'], 'builder_sha256': params['builder_sha256'], 'registry_sha256': params['registry_sha256']}
-    return [entry['python_path'], entry['builder_path'], '--source', entry['source_root'], '--output', str(job_dir / 'out' / 'knowledge.sqlite'), '--source-id', params['vault_id']], job_dir, environment
+    return [entry['python_path'], entry['builder_path'], '--source', entry['source_root'], '--output', str(out / 'knowledge.sqlite'), '--source-id', params['vault_id']], job_dir, environment

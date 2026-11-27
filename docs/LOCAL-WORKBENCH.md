@@ -62,6 +62,18 @@ and schema preserved all 26 existing job types and added one type. This proves
 source transformation only: it does not verify Windows execution, ACLs,
 staging, deployment, artifact import or live capability registration.
 
+On 2026-11-27 the actual `C:\orion\control\workers\jobs` ACL contained
+allow entries for `BUILTIN\Users` and `Authenticated Users`. It therefore
+does not pass the strict private-vault allowlist. The proposed handler checks
+the complete staged source tree, registry, job parent and job directory; it
+refuses to index if those checks fail. It hardens only its own empty output
+directory. The ACL checker was exercised on Orion against the existing jobs
+directory and two task-owned temporary cases: a protected empty directory
+passed, while a child with a broad read ACE failed. The service identity,
+parent traversal, shares and private job-root design still need verification.
+The current shared job root must not be changed implicitly or treated as a
+safe place for plaintext vault artifacts.
+
 Learning records require a lesson, task context, observed outcome, agent,
 project, and at least one evidence reference. Records are content-addressed,
 append-only candidate Markdown files; repeated identical submissions return

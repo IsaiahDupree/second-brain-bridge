@@ -48,7 +48,8 @@ def prepare(worker: Path, schema: Path, worker_sha: str, schema_sha: str, output
     output.mkdir(mode=0o700, parents=False, exist_ok=False)
     files = {'orion_workers.py': text.encode(), 'orion-worker-job.schema.json': new_schema,
              'knowledge_worker.py': (Path(__file__).parent / 'knowledge_worker.py').read_bytes(),
-             'build_index.py': (Path(__file__).parent / 'build_index.py').read_bytes()}
+             'build_index.py': (Path(__file__).parent / 'build_index.py').read_bytes(),
+             'check_private_acl.ps1': (Path(__file__).parent / 'check_private_acl.ps1').read_bytes()}
     for name, content in files.items():
         path = output / name
         with path.open('xb') as file:

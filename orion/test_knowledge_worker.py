@@ -20,11 +20,13 @@ class RegisteredWorkerTest(unittest.TestCase):
             builder.write_text('print("test")\n')
             python = Path(sys.executable).resolve()
             builder_hash = worker.sha(builder)
+            checker = Path(__file__).with_name('check_private_acl.ps1').resolve()
             registry = root / 'registry.json'
             registry.write_text(json.dumps({'schema_version': '1.0', 'vaults': {'test-vault': {
                 'source_root': str(source), 'builder_path': str(builder), 'builder_sha256': builder_hash,
                 'python_path': str(python), 'python_sha256': worker.sha(python),
                 'handler_sha256': worker.sha(Path(worker.__file__).resolve()),
+                'acl_checker_path': str(checker), 'acl_checker_sha256': worker.sha(checker),
             }}}))
             registry_hash = hashlib.sha256(registry.read_bytes()).hexdigest()
             previous = os.environ.get('ORION_KNOWLEDGE_INDEX_REGISTRY')
