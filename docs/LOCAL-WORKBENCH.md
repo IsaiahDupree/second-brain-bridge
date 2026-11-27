@@ -462,3 +462,41 @@ client also opened a current source note. Note reads for this source are
 restricted to the four selected directories. A check against a file outside
 them was rejected. The snapshot needs an explicit refresh after source changes;
 no complete-repository or full-book coverage is implied.
+
+### Private combined Obsidian projection (2026-11-27)
+
+`orion/build_obsidian_projection.py` creates a dated, generated Obsidian vault
+from the already-staged research and book-note trees on Orion. It preserves
+research wikilinks and YAML frontmatter, identifies copies as snapshots, and
+adds collection hubs and membership links for the four staged book/technique
+directories. Those links indicate folder membership. The generator also adds
+links when a source note explicitly names a book and that name matches exactly
+one book-summary title in the same collection; it does not infer relationships
+from similarity. Snapshot notes link to the corresponding live
+Mac files; three sampled target paths were checked to exist. Source links have
+not yet been acceptance-tested by clicking them inside Obsidian.
+
+The v4 archive was built on Orion with 179 research Markdown files, two research
+text files, 111 book/technique Markdown files and five generated hub notes.
+Two research files required UTF-8 replacement; their originals remain unchanged.
+The archive SHA-256 is
+`5cdaecdd62a678435ba887ade5e995187436c6826ef9a266df2a22a13f4cd4c9`;
+the checked staging manifest is
+`cba1093bf30ca42c1bc453a9ead820d0a7a5b7be85ae931e2190cbabc60257f5`.
+It contains 24 uniquely matched citations. A local verification checked all 24
+targets exist and their names occur in the source notes' cited-book headings.
+The hash-checked transfer was extracted under the private, owner-only local
+`SecondBrainBridge/projections` directory, outside the iCloud-backed vault.
+
+The earlier v1/v2 projections were opened in the actual Obsidian app. The
+existing local Second Brain Node Status plugin reported 295 Markdown notes,
+and its metadata showed the trading-book hub had 19 resolved outgoing links,
+20 incoming links and no unresolved links. Those are note/link counts for this
+projection, not a count of every graph vertex under arbitrary Obsidian filters.
+The v4 export corrects a 1970-era projection timestamp and adds source links
+and citations; its Obsidian UI acceptance remains pending until it is opened
+and checked. The displayed modified time is projection build time, not the
+original source's modification time.
+All projection copies are dated; editing them does not modify the originals,
+and rebuilding from refreshed sources is still manual. ChatGPT/Claude history,
+all repositories, attachments and full books remain outside this graph.
