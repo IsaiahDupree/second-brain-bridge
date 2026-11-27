@@ -1,0 +1,77 @@
+// Local-only, read-only operational view. Does not refresh indexes or contact a relay.
+import { createServer } from 'node:http';
+import { createHash } from 'node:crypto';
+import { existsSync, readFileSync } from 'node:fs';
+import { realpath } from 'node:fs/promises';
+import { homedir } from 'node:os';
+import { join, dirname } from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+import { catalogSkills, defaultSkillRoots, searchSkills } from './skill-catalog.mjs';
+
+const home = homedir();
+const ui = readFileSync(join(dirname(fileURLToPath(import.meta.url)), 'workbench.html'));
+const vaults = [
+  { id: 'agent-memory', label: 'Agent memory vault', path: join(home, '.memory', 'vault') },
+  { id: 'research', label: 'Research vault', path: join(home, 'Documents', 'obsidian_vault', 'new_vault') },
+];
+
+export async function vaultStatus(vault) {
+  let root;
+  try { root = await realpath(vault.path); }
+  catch (error) { return { ...vault, available: false, error: error.code || 'unavailable', index: null }; }
+  const indexPath = join(home, 'Library', 'Application Support', 'SecondBrainBridge', createHash('sha256').update(root).digest('hex').slice(0, 20) + '.sqlite');
+  const result = { ...vault, path: root, available: true, index: { available: false } };
+  if (!existsSync(indexPath)) return result;
+  try {
+    const { DatabaseSync } = await import('node:sqlite');
+    const db = new DatabaseSync(indexPath, { readOnly: true });
+    try {
+      const indexedAt = db.prepare("SELECT value FROM metadata WHERE key='indexed_at'").get()?.value || null;
+      const count = db.prepare('SELECT count(*) AS n FROM notes').get().n;
+      result.index = { available: true, indexed_at: indexedAt, notes: count,
+        age_seconds: indexedAt ? Math.max(0, Math.floor((Date.now() - Date.parse(indexedAt)) / 1000)) : null,
+        freshness: indexedAt && Date.now() - Date.parse(indexedAt) < 900000 ? 'recent_snapshot' : 'stale_or_uninitialized' };
+    } finally { db.close(); }
+  } catch (error) { result.index = { available: false, error: error.code || 'index_unreadable' }; }
+  return result;
+}
+
+export async function snapshot() {
+  const [catalog, sources] = await Promise.all([defaultSkillRoots().then(catalogSkills), Promise.all(vaults.map(vaultStatus))]);
+  return { generated_at: new Date().toISOString(), sources, catalog: { count: catalog.skills.length, roots: catalog.roots },
+    agents: [
+      { name: 'Codex', state: 'not_tested_here', detail: 'Local skill and memory access requires an end-to-end receipt.' },
+      { name: 'ChatGPT', state: 'not_tested_here', detail: 'The hosted bridge previously returned errors; no live connector probe is performed here.' },
+      { name: 'Claude Code', state: 'not_tested_here', detail: 'Local recall configuration is not proof of a successful session.' },
+      { name: 'Claude', state: 'not_tested_here', detail: 'App retrieval and write-back require an independent test.' },
+    ], limitations: ['Index timestamps describe snapshots, not current vault coverage.', 'This view does not refresh indexes, execute skills, or verify remote agents.'] };
+}
+
+export function createWorkbench() {
+  return createServer(async (req, res) => {
+    const host = String(req.headers.host || '').toLowerCase();
+    if (!/^(localhost|127\.0\.0\.1)(:\d+)?$/.test(host) || req.method !== 'GET' || req.headers.origin) {
+      res.writeHead(403, { 'Content-Type': 'text/plain', 'Cache-Control': 'no-store' }); return res.end('Forbidden');
+    }
+    const url = new URL(req.url, `http://${host}`);
+    const headers = { 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', 'Content-Security-Policy': "default-src 'self'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'self'; frame-ancestors 'none'", 'Referrer-Policy': 'no-referrer' };
+    try {
+      if (url.pathname === '/') { res.writeHead(200, { ...headers, 'Content-Type': 'text/html; charset=utf-8' }); return res.end(ui); }
+      if (url.pathname === '/api/health') { res.writeHead(200, { ...headers, 'Content-Type': 'application/json' }); return res.end(JSON.stringify({ ok: true, service: 'second-brain-workbench' })); }
+      if (url.pathname === '/api/status') { res.writeHead(200, { ...headers, 'Content-Type': 'application/json' }); return res.end(JSON.stringify(await snapshot())); }
+      if (url.pathname === '/api/skills') {
+        const catalog = await catalogSkills(await defaultSkillRoots());
+        const query = (url.searchParams.get('q') || '').slice(0, 300);
+        res.writeHead(200, { ...headers, 'Content-Type': 'application/json' });
+        return res.end(JSON.stringify({ generated_at: catalog.generated_at, total: catalog.skills.length, results: query ? searchSkills(catalog, query, 30) : catalog.skills.slice(0, 30) }));
+      }
+      res.writeHead(404, { ...headers, 'Content-Type': 'text/plain' }); res.end('Not found');
+    } catch { res.writeHead(500, { ...headers, 'Content-Type': 'application/json' }); res.end(JSON.stringify({ error: 'Local data could not be read' })); }
+  });
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  const port = Number(process.env.SECONDBRAIN_WORKBENCH_PORT || 8842);
+  if (!Number.isInteger(port) || port < 1 || port > 65535) throw new Error('Invalid port');
+  createWorkbench().listen(port, '127.0.0.1', () => console.log(`Second Brain Workbench: http://127.0.0.1:${port}`));
+}

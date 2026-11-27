@@ -1,0 +1,89 @@
+// Read-only discovery of installed skill metadata. Skill bodies are loaded only
+// after selection by the agent; this catalog never executes skill code.
+import { open, readdir, realpath } from 'node:fs/promises';
+import { join } from 'node:path';
+import { homedir } from 'node:os';
+
+const HEADER_LIMIT = 16384;
+const STOP = new Set('a an and are as at be by can could do for from how i in is it me my of on or our please the this to use want we what when with you your'.split(' '));
+const words = value => [...new Set((String(value).toLowerCase().match(/[a-z0-9]+/g) || []).filter(x => x.length > 1 && !STOP.has(x)))];
+
+export async function defaultSkillRoots() {
+  const home = homedir();
+  const roots = [join(home, '.codex', 'skills'), join(home, '.agents', 'skills'),
+    join(home, '.claude', 'skills'), join(home, 'Documents', 'Software', 'skills')];
+  // Plugin cache has registry/package/version/skills. Do not follow links or
+  // descend into skill contents, node_modules or arbitrary repository trees.
+  async function pluginRoots(dir, depth) {
+    if (depth > 4) return;
+    let entries;
+    try { entries = await readdir(dir, { withFileTypes: true }); } catch { return; }
+    for (const entry of entries) {
+      if (!entry.isDirectory() || entry.name.startsWith('.')) continue;
+      const path = join(dir, entry.name);
+      if (entry.name === 'skills') roots.push(path);
+      else if (depth < 3) await pluginRoots(path, depth + 1);
+    }
+  }
+  await pluginRoots(join(home, '.codex', 'plugins', 'cache'), 0);
+  return roots;
+}
+
+async function header(path) {
+  const file = await open(path, 'r');
+  try {
+    const bytes = Buffer.alloc(HEADER_LIMIT);
+    const { bytesRead } = await file.read(bytes, 0, bytes.length, 0);
+    return bytes.subarray(0, bytesRead).toString('utf8');
+  } finally { await file.close(); }
+}
+
+function metadata(text) {
+  const match = text.match(/^---\s*\n([\s\S]*?)\n---(?:\s*\n|$)/);
+  if (!match) return null;
+  const name = match[1].match(/^name:\s*(.+)$/m)?.[1]?.trim();
+  const description = match[1].match(/^description:\s*(.+)$/m)?.[1]?.trim();
+  if (!name || !description) return null;
+  return { name: name.replace(/^['"]|['"]$/g, ''), description: description.replace(/^['"]|['"]$/g, '') };
+}
+
+export async function catalogSkills(roots) {
+  const skills = [], rootsStatus = [], seen = new Map();
+  for (const root of roots) {
+    let entries;
+    try { entries = await readdir(root, { withFileTypes: true }); }
+    catch (error) { rootsStatus.push({ root, available: false, error: error.code || 'read_failed' }); continue; }
+    rootsStatus.push({ root, available: true });
+    for (const entry of entries) {
+      if (entry.name.startsWith('.') || (!entry.isDirectory() && !entry.isSymbolicLink())) continue;
+      const path = join(root, entry.name, 'SKILL.md');
+      try {
+        const info = metadata(await header(path));
+        if (info) {
+          const canonical = await realpath(path);
+          const existing = seen.get(canonical);
+          if (existing) existing.aliases.push(path);
+          else {
+            const skill = { ...info, path, canonical_path: canonical, root, aliases: [] };
+            skills.push(skill); seen.set(canonical, skill);
+          }
+        }
+      } catch (error) {
+        if (error.code !== 'ENOENT' && error.code !== 'ENOTDIR') rootsStatus.push({ root, path, available: false, error: error.code || 'read_failed' });
+      }
+    }
+  }
+  skills.sort((a, b) => a.name.localeCompare(b.name) || a.path.localeCompare(b.path));
+  return { generated_at: new Date().toISOString(), roots: rootsStatus, skills };
+}
+
+export function searchSkills(catalog, query, limit = 10) {
+  const terms = words(query);
+  if (!terms.length) return [];
+  return catalog.skills.map(skill => {
+    const name = new Set(words(skill.name)), description = new Set(words(skill.description));
+    const matched = terms.filter(term => name.has(term) || description.has(term));
+    const score = matched.reduce((sum, term) => sum + (name.has(term) ? 3 : 0) + (description.has(term) ? 1 : 0), 0);
+    return { ...skill, score, matched_terms: matched };
+  }).filter(skill => skill.score).sort((a, b) => b.matched_terms.length - a.matched_terms.length || b.score - a.score || a.name.localeCompare(b.name)).slice(0, Math.max(1, Math.min(Number(limit) || 10, 50)));
+}
