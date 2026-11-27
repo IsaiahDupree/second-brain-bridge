@@ -16,9 +16,15 @@ test('catalog reports missing roots, deduplicates aliases and ranks full task ma
     await writeFile(join(root, 'release', 'SKILL.md'), '---\nname: app-store-ship\ndescription: Prepare and ship iOS apps for App Store release.\n---\n# Workflow\n');
     await mkdir(join(root, 'general'));
     await writeFile(join(root, 'general', 'SKILL.md'), '---\nname: testing\ndescription: Test hardware integrations.\n---\n');
+    await mkdir(join(root, 'folded'));
+    await writeFile(join(root, 'folded', 'SKILL.md'), '---\nname: field-guide\ndescription: >-\n  Locate helpful instructions\n  for specialized equipment.\nversion: 1\n---\n');
+    await mkdir(join(root, 'invalid'));
+    await writeFile(join(root, 'invalid', 'SKILL.md'), '# Missing frontmatter\n');
     await symlink(join(root, 'release'), join(root, 'alias'));
     const catalog = await catalogSkills([root, join(dir, 'missing')]);
-    assert.equal(catalog.skills.length, 2);
+    assert.equal(catalog.skills.length, 3);
+    assert.equal(catalog.roots[0].invalid_metadata, 1);
+    assert.equal(searchSkills(catalog, 'specialized equipment')[0].name, 'field-guide');
     assert.equal(catalog.skills.find(s => s.name === 'app-store-ship').aliases.length, 1);
     assert.equal(catalog.roots[1].available, false);
     assert.equal(searchSkills(catalog, 'please ship an app store release')[0].name, 'app-store-ship');

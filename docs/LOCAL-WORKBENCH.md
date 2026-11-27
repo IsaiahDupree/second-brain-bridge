@@ -13,8 +13,9 @@ prove that the plugin is enabled or that its tools are available in a session.
 Search is a discovery aid, not a semantic relevance guarantee. Read the selected
 skill before using it, and apply resource-placement and authorization rules.
 The catalog is derived at request time; it does not install, execute or modify
-skills. It currently requires a one-line name and description in YAML
-frontmatter and does not index every possible skill format.
+skills. It reads simple single-line and folded or literal multiline YAML
+descriptions within the first 16 KiB. Invalid metadata is counted by root;
+other frontmatter variants may require additional parsing support.
 
 The vault panel checks whether the two configured vault roots exist and reads
 the existing bridge SQLite snapshot metadata read-only. Search uses that dated

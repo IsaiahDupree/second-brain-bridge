@@ -39,10 +39,20 @@ async function header(path) {
 }
 
 function metadata(text) {
-  const match = text.match(/^---\s*\n([\s\S]*?)\n---(?:\s*\n|$)/);
+  const match = text.replace(/\r\n/g, '\n').match(/^---[ \t]*\n([\s\S]*?)\n---(?:[ \t]*\n|$)/);
   if (!match) return null;
-  const name = match[1].match(/^name:\s*(.+)$/m)?.[1]?.trim();
-  const description = match[1].match(/^description:\s*(.+)$/m)?.[1]?.trim();
+  const lines = match[1].split('\n');
+  const name = lines.find(line => /^name:[ \t]*/.test(line))?.replace(/^name:[ \t]*/, '').trim();
+  const index = lines.findIndex(line => /^description:[ \t]*/.test(line));
+  let description = index < 0 ? '' : lines[index].replace(/^description:[ \t]*/, '').trim();
+  if (/^[>|][+-]?(?:[ \t]+#.*)?$/.test(description)) {
+    const block = [];
+    for (const line of lines.slice(index + 1)) {
+      if (line && !/^[ \t]/.test(line)) break;
+      block.push(line.trim());
+    }
+    description = block.join(' ').replace(/\s+/g, ' ').trim();
+  }
   if (!name || !description) return null;
   return { name: name.replace(/^['"]|['"]$/g, ''), description: description.replace(/^['"]|['"]$/g, '') };
 }
@@ -53,13 +63,15 @@ export async function catalogSkills(roots) {
     let entries;
     try { entries = await readdir(root, { withFileTypes: true }); }
     catch (error) { rootsStatus.push({ root, available: false, error: error.code || 'read_failed' }); continue; }
-    rootsStatus.push({ root, available: true });
+    const status = { root, available: true, parsed: 0, invalid_metadata: 0 };
+    rootsStatus.push(status);
     for (const entry of entries) {
       if (entry.name.startsWith('.') || (!entry.isDirectory() && !entry.isSymbolicLink())) continue;
       const path = join(root, entry.name, 'SKILL.md');
       try {
         const info = metadata(await header(path));
         if (info) {
+          status.parsed++;
           const canonical = await realpath(path);
           const existing = seen.get(canonical);
           if (existing) existing.aliases.push(path);
@@ -68,7 +80,7 @@ export async function catalogSkills(roots) {
               availability: root.includes(`${join('.codex', 'plugins', 'cache')}/`) ? 'cached_plugin_unverified' : 'local_file_present' };
             skills.push(skill); seen.set(canonical, skill);
           }
-        }
+        } else status.invalid_metadata++;
       } catch (error) {
         if (error.code !== 'ENOENT' && error.code !== 'ENOTDIR') rootsStatus.push({ root, path, available: false, error: error.code || 'read_failed' });
       }

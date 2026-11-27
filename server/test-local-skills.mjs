@@ -18,6 +18,8 @@ test('local MCP discovers real installed skill metadata over stdio', async () =>
     assert.ok(data.sources.some(source => source.available));
     const cached = await client.callTool({ name: 'discover_skills', arguments: { query: 'windsor instagram organic performance', limit: 20 } });
     assert.ok(JSON.parse(cached.content[0].text).results.some(item => item.availability === 'cached_plugin_unverified'));
+    const folded = await client.callTool({ name: 'discover_skills', arguments: { query: 'grow youtube channel', limit: 20 } });
+    assert.ok(JSON.parse(folded.content[0].text).results.some(item => item.name === 'youtube-long-form' && item.description.includes('growth engine')));
     const recall = await client.callTool({ name: 'search_second_brain', arguments: { query: 'second brain architecture', limit: 8 } });
     assert.notEqual(recall.isError, true);
     const memory = JSON.parse(recall.content[0].text);
