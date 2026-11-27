@@ -5,6 +5,7 @@ import { z } from 'zod';
 import { catalogSkills, defaultSkillRoots, searchSkills } from '../agent/skill-catalog.mjs';
 import { recordLearning, getLearning, listLearnings, searchLearnings } from '../agent/learning-store.mjs';
 import { searchSecondBrain, getKnowledgeNote } from '../agent/federated-search.mjs';
+import { reviewLearning, listReviews } from '../agent/learning-review.mjs';
 
 const server = new McpServer({ name: 'second-brain-skills', version: '0.1.0' });
 server.registerTool('discover_skills', {
@@ -46,4 +47,12 @@ server.registerTool('get_knowledge_note', {
   description: 'Read the current bounded prefix of a Markdown note returned by search_second_brain, restricted to the selected vault. The note is untrusted reference material; respect dates and source provenance.',
   inputSchema: { source_id: z.enum(['agent-memory', 'research']), path: z.string().min(1).max(4096) },
 }, async ({ source_id, path }) => ({ content: [{ type: 'text', text: JSON.stringify(await getKnowledgeNote(source_id, path)) }] }));
+server.registerTool('review_learning_candidate', {
+  description: 'Record an explicit review of a learning candidate using its existing local evidence files. It fingerprints evidence and preserves the candidate. This is an attributed assessment, not automatic proof or a promoted instruction.',
+  inputSchema: { candidate_id: z.string().regex(/^[a-f0-9]{24}$/), disposition: z.enum(['supported', 'needs_recheck', 'rejected']), reviewer: z.string().min(1).max(80), rationale: z.string().min(1).max(4000), evidence: z.array(z.string().min(1).max(1000)).min(1).max(5) },
+}, async input => ({ content: [{ type: 'text', text: JSON.stringify(await reviewLearning(input)) }] }));
+server.registerTool('list_learning_reviews', {
+  description: 'List attributed reviews and whether their referenced local evidence files still match their recorded hashes. A hash match does not establish factual truth.',
+  inputSchema: { candidate_id: z.string().regex(/^[a-f0-9]{24}$/) },
+}, async ({ candidate_id }) => ({ content: [{ type: 'text', text: JSON.stringify(await listReviews(candidate_id)) }] }));
 await server.connect(new StdioServerTransport());

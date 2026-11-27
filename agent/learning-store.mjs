@@ -1,9 +1,10 @@
 // Small, append-only, evidence-linked learning candidates in the existing
 // owner memory vault. Candidates are not automatically promoted to rules.
 import { createHash } from 'node:crypto';
-import { mkdir, open, readdir, readFile, realpath, lstat } from 'node:fs/promises';
+import { mkdir, readdir, readFile, realpath, lstat } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
+import { createRecord } from './atomic-record.mjs';
 
 export const defaultLearningRoot = () => join(homedir(), '.memory', 'vault', 'Shared-Agent-Learnings');
 const ID = /^[a-f0-9]{24}$/;
@@ -39,12 +40,7 @@ export async function recordLearning(candidate, root = defaultLearningRoot()) {
   const record = { id, status: 'candidate', recorded_at: new Date().toISOString(), ...data };
   // Keep parseable data in a fenced block; body is untrusted reference, not an instruction.
   const content = `# ${data.title.replace(/[\r\n]/g, ' ')}\n\nStatus: candidate — evidence has not been independently verified or promoted.\n\n\`\`\`json\n${JSON.stringify(record, null, 2)}\n\`\`\`\n`;
-  let file;
-  try { file = await open(path, 'wx', 0o600); await file.writeFile(content); }
-  catch (error) {
-    if (error.code === 'EEXIST') return { ...(await getLearning(id, root)), duplicate: true };
-    throw error;
-  } finally { if (file) await file.close(); }
+  if (!await createRecord(path, content)) return { ...(await getLearning(id, root)), duplicate: true };
   return { ...record, path, duplicate: false };
 }
 

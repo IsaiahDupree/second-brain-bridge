@@ -52,6 +52,7 @@ test('loopback workbench serves live catalog and rejects hostile hosts and write
     assert.ok(status.agents.every(a => a.state === 'not_tested_here'));
     const learnings = await (await fetch(base + '/api/learnings')).json();
     assert.ok(Array.isArray(learnings.candidates));
+    if (learnings.candidates.length) assert.ok(Array.isArray((await (await fetch(base + '/api/learning-reviews?id=' + learnings.candidates[0].id)).json()).reviews));
     const recall = await (await fetch(base + '/api/search?q=second%20brain%20architecture')).json();
     assert.ok(recall.sources.some(source => source.id === 'research' && source.results.some(note => note.title === 'Second Brain Architecture')));
     const skills = await (await fetch(base + '/api/skills?q=app%20store%20ship')).json();

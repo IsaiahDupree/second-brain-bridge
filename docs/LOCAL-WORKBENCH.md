@@ -43,6 +43,15 @@ Candidates are never automatically promoted to durable instructions. Local
 listing is bounded and deliberately fails if the candidate directory grows
 beyond its documented safety limit; scalable indexing belongs on Orion.
 
+`review_learning_candidate` adds an immutable attributed assessment
+(`supported`, `needs_recheck`, or `rejected`) using local files already named
+in the candidate. It captures their SHA-256 hashes; `list_learning_reviews`
+rechecks whether those files still match. A hash match does not establish the
+truth of a claim, and a review is not promotion to a durable rule. The visual
+view shows these assessments on demand. Candidate and review creation stage
+complete files before no-overwrite publication; a filesystem without hard-link
+support fails rather than exposing a partial record.
+
 Run bounded local checks:
 
 ```sh
