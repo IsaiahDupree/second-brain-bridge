@@ -97,8 +97,10 @@ def registered(vault_id: str, expected_registry: str, expected_builder: str) -> 
         raise ValueError('registry hash mismatch')
     data = json.loads(raw)
     entry = data.get('vaults', {}).get(vault_id) if data.get('schema_version') == '1.0' else None
-    if not isinstance(entry, dict) or set(entry) != FIELDS:
+    if not isinstance(entry, dict) or set(entry) not in (FIELDS, FIELDS | {'invalid_utf8'}):
         raise ValueError('vault is not registered with complete pins')
+    if entry.get('invalid_utf8', 'strict') not in ('strict', 'replace'):
+        raise ValueError('invalid UTF-8 policy')
     source = safe_path(entry['source_root'], directory=True)
     builder, python, checker = safe_path(entry['builder_path']), safe_path(entry['python_path']), safe_path(entry['acl_checker_path'])
     if any(source in path.parents for path in (builder, python, checker)):
@@ -145,5 +147,9 @@ def command(job: dict, job_dir: Path, input_root: Path, environment: dict) -> tu
         inspect_acl(Path(entry['acl_checker_path']), Path(path), recurse=recurse, harden_empty=harden)
     if any(out.iterdir()):
         raise ValueError('job output directory changed during ACL preparation')
-    job['runtime'] = {'vault_id': params['vault_id'], 'builder_sha256': params['builder_sha256'], 'registry_sha256': params['registry_sha256']}
-    return [entry['python_path'], entry['builder_path'], '--source', entry['source_root'], '--output', str(out / 'knowledge.sqlite'), '--source-id', params['vault_id']], job_dir, environment
+    policy = entry.get('invalid_utf8', 'strict')
+    job['runtime'] = {'vault_id': params['vault_id'], 'builder_sha256': params['builder_sha256'], 'registry_sha256': params['registry_sha256'], 'invalid_utf8': policy}
+    args = [entry['python_path'], entry['builder_path'], '--source', entry['source_root'], '--output', str(out / 'knowledge.sqlite'), '--source-id', params['vault_id']]
+    if policy == 'replace':
+        args.append('--replace-invalid-utf8')
+    return args, job_dir, environment

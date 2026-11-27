@@ -352,3 +352,20 @@ eight Node checks passed. This is a dated snapshot, not an automatic refresh;
 it excludes non-text documents and other vaults, and the live Orion queue
 still has not been switched to the indexing release. Hosted ChatGPT/Claude
 end-to-end access is not established by local MCP acceptance.
+
+### V4 full research queue acceptance (2026-11-27)
+
+The `knowledge.vault_index` registry now accepts an optional per-vault
+`invalid_utf8` policy of `strict` (default) or `replace`. The caller cannot
+choose it: it is part of the hash-pinned operator registry. A v4 retained
+release was prepared on Orion, preserving the current original release, with
+a newly pinned builder and handler. In an isolated authenticated queue on
+loopback, v4 indexed the full staged research vault, returned a hash-verified
+artifact and matched the staging manifest: 181 notes, two labeled lossy, and
+47 FTS results for the acceptance term. The test process and private temporary
+files were cleaned up. A private research registry was prepared at the path
+configured by the v4 launcher; its exact source, runtime, builder, handler,
+checker and `replace` policy are hash-pinned. Its creation was recorded as
+`cmd_8f99539c0ec44d969c1986b62727d991`. Preparing the registry does not
+activate the job. The live scheduled task remains on the original release;
+production switching and an automatically refreshed Mac snapshot remain open.

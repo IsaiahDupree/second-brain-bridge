@@ -44,6 +44,19 @@ class RegisteredWorkerTest(unittest.TestCase):
                 normalized, profile, vram = worker.validate(params, root)
                 self.assertEqual(normalized, params)
                 self.assertEqual((profile, vram), ('cpu-heavy', 0))
+                registry_data = json.loads(registry.read_text())
+                registry_data['vaults']['test-vault']['invalid_utf8'] = 'replace'
+                registry.write_text(json.dumps(registry_data))
+                replacement_hash = hashlib.sha256(registry.read_bytes()).hexdigest()
+                self.assertEqual(worker.registered('test-vault', replacement_hash, builder_hash)['invalid_utf8'], 'replace')
+                registry_data['vaults']['test-vault']['invalid_utf8'] = 'ignore'
+                registry.write_text(json.dumps(registry_data))
+                invalid_hash = hashlib.sha256(registry.read_bytes()).hexdigest()
+                with self.assertRaisesRegex(ValueError, 'UTF-8 policy'):
+                    worker.registered('test-vault', invalid_hash, builder_hash)
+                registry_data['vaults']['test-vault'].pop('invalid_utf8')
+                registry.write_text(json.dumps(registry_data))
+                params['registry_sha256'] = hashlib.sha256(registry.read_bytes()).hexdigest()
                 if sys.platform != 'win32':
                     with self.assertRaisesRegex(RuntimeError, 'requires Orion Windows'):
                         worker.command({'params': normalized}, root, root, {})
