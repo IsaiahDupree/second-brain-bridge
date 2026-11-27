@@ -46,6 +46,10 @@ SQLite integrity verification. Its tiny temporary-vault tests may run on the
 Mac; actual vault indexing must run as a registered authenticated Orion job.
 The job, secure staging and snapshot import are not yet registered or verified,
 so this component is not a production refresh path.
+`agent/orion-fts.mjs` can query that format after a separately verified import;
+it validates the source identifier and note paths and uses the FTS index rather
+than scanning the vault. It is not yet connected to the workbench's live source
+selection. A small cross-language fixture verifies builder/query compatibility.
 
 Learning records require a lesson, task context, observed outcome, agent,
 project, and at least one evidence reference. Records are content-addressed,

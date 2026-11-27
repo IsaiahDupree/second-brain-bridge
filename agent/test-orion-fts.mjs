@@ -1,0 +1,23 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { execFile } from 'node:child_process';
+import { mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { promisify } from 'node:util';
+import { fileURLToPath } from 'node:url';
+import { queryOrionSnapshot } from './orion-fts.mjs';
+
+test('read Orion-format FTS snapshot and reject wrong source identity', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'orion-fts-'));
+  try {
+    const vault = join(dir, 'vault'), output = join(dir, 'index.sqlite'); await mkdir(vault);
+    await writeFile(join(vault, 'design.md'), '# Design\n\nEvidence supports the architecture decision.\n');
+    await promisify(execFile)('python3', [fileURLToPath(new URL('../orion/build_index.py', import.meta.url)), '--source', vault, '--output', output, '--source-id', 'research']);
+    const result = await queryOrionSnapshot(output, 'research', vault, ['architecture', 'evidence']);
+    assert.equal(result.note_count, 1); assert.equal(result.results[0].title, 'Design');
+    assert.equal(result.results[0].evidence, 'orion_snapshot');
+    await assert.rejects(() => queryOrionSnapshot(output, 'agent-memory', vault, ['architecture']), /identity/);
+    await assert.rejects(() => queryOrionSnapshot(output, 'research', vault, ['" OR *']), /Invalid search terms/);
+  } finally { await rm(dir, { recursive: true, force: true }); }
+});
