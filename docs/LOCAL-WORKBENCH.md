@@ -569,3 +569,35 @@ private captures directory.
 All projection copies are dated; editing them does not modify the originals,
 and rebuilding from refreshed sources is still manual. ChatGPT/Claude history,
 all repositories, attachments and full books remain outside this graph.
+
+### Conversation-enhanced Obsidian projection (2026-11-27)
+
+`orion/enrich_obsidian_conversations.py` adds source-linked nodes to the v4
+projection from hash-pinned ChatGPT, Mac Claude Code, and Orion Claude Code
+indexes. It copies titles and source references, not conversation bodies, into
+the projection. ChatGPT nodes join an archive hub; Claude Code nodes join hubs
+based on the recorded source folder. It also links a conversation to an existing
+note when the note's unique, multiword filename is mentioned verbatim in the
+recorded text. Such an edge is labeled as an exact mention, not a verified
+semantic relationship. At most 12 mentions are shown per conversation.
+
+The self-contained builder was registered with the existing private
+`knowledge.vault_index` worker and run as job
+`wrk_28297f85b0c1456da53427652176e1fc`. It produced an archive with SHA-256
+`468ddd5e8bb74f40aa44f97ebdeeb6e60aab89a4957a63bc5e87899486a55e4a`.
+The worker reported 345 ChatGPT conversation nodes, 42 Mac and four Orion
+Claude Code session nodes, 13 project hubs, three source hubs and 29 exact
+note-name mention links. These augment the existing projection and do not
+represent all historical conversations.
+
+`scripts/import_orion_projection.py` verified the job identity, artifact hash,
+projection manifest and count before extracting to a new owner-private vault.
+The actual Obsidian graph was opened through JetKVM, and the node-status panel
+reported **702 Markdown notes**. That is a vault note count; graph filters and
+unresolved links can change the number of visible vertices. A real screenshot
+is retained in the private captures directory. A Claude Code node's source link
+was clicked in Obsidian and opened the actual session in the workbench. A
+separate ChatGPT node's archive reader returned its recorded messages through
+the workbench API. The projection remains a manually refreshed snapshot; the
+unmounted linked Claude Code archive, hosted Claude.ai history, most ChatGPT
+transcripts and the rest of the user's documents remain outside it.
