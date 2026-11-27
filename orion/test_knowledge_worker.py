@@ -10,6 +10,14 @@ import knowledge_worker as worker
 
 
 class RegisteredWorkerTest(unittest.TestCase):
+    def test_private_routing_is_opt_in(self):
+        previous = os.environ.pop('ORION_KNOWLEDGE_JOBS_ROOT', None)
+        try:
+            self.assertIsNone(worker.configured_private_root())
+        finally:
+            if previous is not None:
+                os.environ['ORION_KNOWLEDGE_JOBS_ROOT'] = previous
+
     def test_real_registry_and_pins_fail_closed_on_change(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp).resolve()

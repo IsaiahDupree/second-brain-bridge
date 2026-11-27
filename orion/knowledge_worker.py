@@ -50,6 +50,40 @@ def registry_path() -> Path:
     return safe_path(str(control_home() / 'knowledge-index-projects.json'))
 
 
+def inspect_acl(checker: Path, path: Path, *, recurse: bool = False, harden_empty: bool = False) -> None:
+    powershell = Path(os.environ['SystemRoot']) / 'System32' / 'WindowsPowerShell' / 'v1.0' / 'powershell.exe'
+    args = [str(powershell), '-NoProfile', '-NonInteractive', '-File', str(checker), '-Path', str(path)]
+    if recurse:
+        args.append('-Recurse')
+    if harden_empty:
+        args.append('-HardenEmpty')
+    check = subprocess.run(args, capture_output=True, text=True, timeout=180, check=False)
+    if check.returncode != 0:
+        raise RuntimeError('private ACL inspection failed')
+    try:
+        result = json.loads(check.stdout)
+    except ValueError as error:
+        raise RuntimeError('invalid private ACL inspection output') from error
+    if result.get('private_allowlist_pass') is not True:
+        raise RuntimeError('private ACL inspection rejected a source, registry or job path')
+
+
+def configured_private_root() -> Path | None:
+    value = os.environ.get('ORION_KNOWLEDGE_JOBS_ROOT')
+    if not value:
+        return None
+    if platform.system() != 'Windows':
+        raise RuntimeError('private Orion job routing requires Windows')
+    checker = safe_path(str(Path(__file__).with_name('check_private_acl.ps1').resolve()))
+    expected = os.environ.get('ORION_KNOWLEDGE_ACL_CHECKER_SHA256', '')
+    if not HEX.fullmatch(expected) or sha(checker) != expected:
+        raise ValueError('private job ACL checker hash mismatch')
+    root = safe_path(value, directory=True)
+    inspect_acl(checker, root.parent)
+    inspect_acl(checker, root)
+    return root
+
+
 def registered(vault_id: str, expected_registry: str, expected_builder: str) -> dict:
     if not isinstance(vault_id, str) or not ID.fullmatch(vault_id):
         raise ValueError('invalid vault id')
@@ -77,6 +111,8 @@ def registered(vault_id: str, expected_registry: str, expected_builder: str) -> 
         raise ValueError('handler hash mismatch')
     if not isinstance(entry['acl_checker_sha256'], str) or not HEX.fullmatch(entry['acl_checker_sha256']) or sha(checker) != entry['acl_checker_sha256']:
         raise ValueError('ACL checker hash mismatch')
+    if os.environ.get('ORION_KNOWLEDGE_JOBS_ROOT') and (checker != Path(__file__).with_name('check_private_acl.ps1').resolve() or entry['acl_checker_sha256'] != os.environ.get('ORION_KNOWLEDGE_ACL_CHECKER_SHA256')):
+        raise ValueError('registry and private-root ACL checker pins differ')
     return entry
 
 
@@ -101,26 +137,12 @@ def command(job: dict, job_dir: Path, input_root: Path, environment: dict) -> tu
     out = safe_path(str(job_dir / 'out'), directory=True)
     if any(out.iterdir()):
         raise ValueError('job output directory must be empty')
-    powershell = Path(os.environ['SystemRoot']) / 'System32' / 'WindowsPowerShell' / 'v1.0' / 'powershell.exe'
     # A private child is insufficient if another principal can replace it
     # through a writable parent. Do not tighten the shared root implicitly.
     job_parent = safe_path(str(job_dir.parent), directory=True)
     for path, recurse, harden in [(entry['source_root'], True, False), (str(registry_path()), False, False),
                                   (str(job_parent), False, False), (str(job_dir), False, False), (str(out), False, True)]:
-        args = [str(powershell), '-NoProfile', '-NonInteractive', '-File', entry['acl_checker_path'], '-Path', path]
-        if recurse:
-            args.append('-Recurse')
-        if harden:
-            args.append('-HardenEmpty')
-        check = subprocess.run(args, capture_output=True, text=True, timeout=180, check=False)
-        if check.returncode != 0:
-            raise RuntimeError('private ACL inspection failed')
-        try:
-            result = json.loads(check.stdout)
-        except ValueError as error:
-            raise RuntimeError('invalid private ACL inspection output') from error
-        if result.get('private_allowlist_pass') is not True:
-            raise RuntimeError('private ACL inspection rejected a source, registry or output path')
+        inspect_acl(Path(entry['acl_checker_path']), Path(path), recurse=recurse, harden_empty=harden)
     if any(out.iterdir()):
         raise ValueError('job output directory changed during ACL preparation')
     job['runtime'] = {'vault_id': params['vault_id'], 'builder_sha256': params['builder_sha256'], 'registry_sha256': params['registry_sha256']}
