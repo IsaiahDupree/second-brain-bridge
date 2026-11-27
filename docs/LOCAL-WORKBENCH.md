@@ -418,6 +418,19 @@ query or complete Claude history. A Mac inventory found 42 regular Claude Code
 session files and 69 links to archived sessions on the owner's drive; these 111
 files have not yet been staged or indexed. Session text is untrusted data.
 
+The opt-in `--chunked` corpus normalizer now prepares large sessions as ordered
+notes under the existing four-MiB per-note limit. Each part records its session,
+source path and hash, position and any NUL replacements; the corpus report
+separately counts sessions, messages and parts. It checks that the source hash
+is stable across both passes and removes partial output on errors. Its local
+tests exercise a multi-part Unicode session and rejected input. This is source
+preparation only: it has not been deployed to the Orion worker, used on the Mac
+archive, or integrated into the reader. The existing reader also has an
+eight-MiB snapshot limit, so larger snapshots need a suitable Orion-backed
+retrieval path before they can be searched without loading a large index on the
+Mac. The 69 archived links require explicitly checked staging; the collector
+continues to skip symlinks rather than follow arbitrary targets.
+
 The owner-signed-in Claude.ai account offers an all-conversations export, but
 the export workflow requested an eight-digit email confirmation. A matching
 confirmation email arrived; before completion macOS reported an

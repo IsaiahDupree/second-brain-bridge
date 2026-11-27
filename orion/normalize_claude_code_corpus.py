@@ -9,6 +9,7 @@ from __future__ import annotations
 import argparse, hashlib, json, os, re, stat
 from pathlib import Path
 from normalize_claude_code import normalize
+from normalize_claude_code_parts import normalize_parts
 
 MAX_SESSIONS=5000
 SESSION=re.compile(r'[0-9a-fA-F]{8}-(?:[0-9a-fA-F]{4}-){3}[0-9a-fA-F]{12}\.jsonl\Z')
@@ -32,7 +33,7 @@ def collect(root:Path):
             if len(files)>MAX_SESSIONS:raise ValueError('session count exceeds bound')
     return files,skipped_links
 
-def run(source_root:Path, output:Path, machine:str, report:Path)->dict:
+def run(source_root:Path, output:Path, machine:str, report:Path, chunked:bool=False)->dict:
     if not re.fullmatch(r'[a-z0-9][a-z0-9-]{0,20}',machine):raise ValueError('invalid machine label')
     if not output.is_absolute() or output.exists() or not output.parent.is_dir() or output.parent.is_symlink():raise ValueError('output must be new within an existing private directory')
     if not report.is_absolute() or report.exists() or not report.parent.is_dir():raise ValueError('report must be a new private file')
@@ -43,6 +44,12 @@ def run(source_root:Path, output:Path, machine:str, report:Path)->dict:
         key=hashlib.sha256((machine+'\0'+rel).encode()).hexdigest()[:24]
         out=output/(machine+'-'+key+'.md')
         try:
+            if chunked:
+                result=normalize_parts(source,output,machine,rel)
+                records.append({'source_relative_path':rel,'notes':result['notes'],'status':'indexed',
+                                'messages':result['messages'],'source_sha256':result['source_sha256'],
+                                'nul_replacements':result['nul_replacements'],'parts':result['parts']})
+                continue
             result=normalize(source,out)
             body=out.read_text(encoding='utf-8')
             info={'machine':machine,'source_relative_path':rel,'source_sha256':result['source_sha256'],'coverage':result['coverage'],'source_type':result['source_type']}
@@ -62,10 +69,13 @@ def run(source_root:Path, output:Path, machine:str, report:Path)->dict:
             else:reason='unreadable_or_unsupported'
             records.append({'source_relative_path':rel,'status':'skipped','reason':reason})
     counts={'discovered':len(files),'indexed':sum(x['status']=='indexed' for x in records),'messages':sum(x.get('messages',0) for x in records),'skipped':sum(x['status']=='skipped' for x in records),'skipped_links':skipped_links}
+    if chunked:
+        counts['parts']=sum(x.get('parts',0) for x in records)
+        counts['nul_replacements']=sum(x.get('nul_replacements',0) for x in records)
     fd=os.open(report,os.O_WRONLY|os.O_CREAT|os.O_EXCL,0o600)
     with os.fdopen(fd,'w',encoding='utf-8') as f:json.dump({'machine':machine,'source_root':str(source_root),'counts':counts,'records':records},f,ensure_ascii=True,indent=2)
     return {'machine':machine,'counts':counts,'coverage':'claude_code_local_jsonl_text_only_not_hosted_chats'}
 
 if __name__=='__main__':
-    p=argparse.ArgumentParser(description=__doc__);p.add_argument('--source-root',type=Path,required=True);p.add_argument('--output',type=Path,required=True);p.add_argument('--report',type=Path,required=True);p.add_argument('--machine',required=True)
-    a=p.parse_args();print(json.dumps(run(a.source_root,a.output,a.machine,a.report)))
+    p=argparse.ArgumentParser(description=__doc__);p.add_argument('--source-root',type=Path,required=True);p.add_argument('--output',type=Path,required=True);p.add_argument('--report',type=Path,required=True);p.add_argument('--machine',required=True);p.add_argument('--chunked',action='store_true')
+    a=p.parse_args();print(json.dumps(run(a.source_root,a.output,a.machine,a.report,a.chunked)))

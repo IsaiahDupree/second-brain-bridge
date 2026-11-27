@@ -21,4 +21,18 @@ class CorpusTests(unittest.TestCase):
             self.assertEqual(json.loads(report.read_text())['counts']['skipped'],1)
             with self.assertRaises(ValueError):run(projects,out,'orion',root/'other.json')
 
+    def test_chunked_corpus_reports_sessions_and_parts_separately(self):
+        with tempfile.TemporaryDirectory() as d:
+            root=Path(d);projects=root/'projects';projects.mkdir();folder=projects/'project';folder.mkdir()
+            session=folder/'01234567-0123-0123-0123-0123456789ab.jsonl'
+            session.write_text(json.dumps({'type':'user','message':{'role':'user','content':'large ' + ('x'*3400000) + ' end'}})+'\n')
+            report=root/'report.json';out=root/'vault'
+            result=run(projects,out,'mac',report,chunked=True)
+            self.assertEqual(result['counts']['indexed'],1)
+            self.assertEqual(result['counts']['messages'],1)
+            self.assertGreater(result['counts']['parts'],1)
+            receipt=json.loads(report.read_text())
+            self.assertEqual(len(receipt['records'][0]['notes']),result['counts']['parts'])
+            self.assertEqual(len(list(out.glob('*.md'))),result['counts']['parts'])
+
 if __name__=='__main__':unittest.main()
