@@ -9,7 +9,7 @@ import { join, dirname } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { catalogSkills, defaultSkillRoots, searchSkills } from './skill-catalog.mjs';
 import { listLearnings, recordLearning } from './learning-store.mjs';
-import { searchSecondBrain, getKnowledgeNote } from './federated-search.mjs';
+import { searchSecondBrain, getKnowledgeNote, getClaudeCodeSession } from './federated-search.mjs';
 import { listReviews, reviewLearning } from './learning-review.mjs';
 import { readArchiveConversation } from './chat-archive.mjs';
 
@@ -82,6 +82,7 @@ export function createWorkbench({ learningRoot } = {}) {
       if (url.pathname === '/api/learning-reviews') { const id = url.searchParams.get('id') || ''; if (!/^[a-f0-9]{24}$/.test(id)) { res.writeHead(400, headers); return res.end('Invalid id'); } const reviews = await listReviews(id, learningRoot); res.writeHead(200, { ...headers, 'Content-Type': 'application/json' }); return res.end(JSON.stringify({ reviews })); }
       if (url.pathname === '/api/search') { const data = await searchSecondBrain((url.searchParams.get('q') || '').slice(0, 300)); res.writeHead(200, { ...headers, 'Content-Type': 'application/json' }); return res.end(JSON.stringify(data)); }
       if (url.pathname === '/api/chatgpt-conversation') { const data = await readArchiveConversation(url.searchParams.get('id') || '', { limit: 10, offset: Number(url.searchParams.get('offset') || 0), branch: url.searchParams.get('branch') || 'current' }); res.writeHead(200, { ...headers, 'Content-Type': 'application/json' }); return res.end(JSON.stringify(data)); }
+      if (url.pathname === '/api/claude-code-session') { const data = await getClaudeCodeSession(url.searchParams.get('id') || '', Number(url.searchParams.get('offset') || 0), 10000); res.writeHead(200, { ...headers, 'Content-Type': 'application/json' }); return res.end(JSON.stringify(data)); }
       if (url.pathname === '/api/note') { const note = await getKnowledgeNote(url.searchParams.get('source_id'), url.searchParams.get('path')); res.writeHead(200, { ...headers, 'Content-Type': 'application/json' }); return res.end(JSON.stringify(note)); }
       if (url.pathname === '/api/skills') {
         const catalog = await catalogSkills(await defaultSkillRoots());

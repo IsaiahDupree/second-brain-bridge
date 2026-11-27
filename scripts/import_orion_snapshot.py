@@ -36,7 +36,7 @@ def index_metadata(path:Path,source_id:str)->dict:
     finally:db.close()
 
 def import_snapshot(job_id:str, registry_hash:str, builder_hash:str, source_id:str='research')->dict:
-    if source_id not in ('research','chatgpt-archive','book-knowledge') or not JOB.fullmatch(job_id) or not HEX.fullmatch(registry_hash) or not HEX.fullmatch(builder_hash):raise ValueError('invalid source, job or pin')
+    if source_id not in ('research','chatgpt-archive','book-knowledge','claude-code-orion') or not JOB.fullmatch(job_id) or not HEX.fullmatch(registry_hash) or not HEX.fullmatch(builder_hash):raise ValueError('invalid source, job or pin')
     private_dir(BASE);ROOT.mkdir(mode=0o700,exist_ok=True);private_dir(ROOT)
     state=call('workers.status',{'job_id':job_id,'log_limit':0});p=state.get('params',{})
     if state.get('status')!='succeeded' or state.get('job_type')!='knowledge.vault_index' or p.get('vault_id')!=source_id or p.get('registry_sha256')!=registry_hash or p.get('builder_sha256')!=builder_hash:raise ValueError('job identity, status or pins do not match')
@@ -70,7 +70,7 @@ def import_snapshot(job_id:str, registry_hash:str, builder_hash:str, source_id:s
             except FileExistsError:
                 st=target.lstat()
                 if not stat.S_ISREG(st.st_mode) or stat.S_ISLNK(st.st_mode) or st.st_uid!=os.getuid() or st.st_mode&0o077 or hashlib.sha256(target.read_bytes()).hexdigest()!=digest:raise ValueError('existing snapshot mismatch')
-            coverage={'research':'registered_staged_markdown_and_text','chatgpt-archive':'partial_archive_visible_messages_all_branches','book-knowledge':'selected_book_and_technique_markdown_summaries'}
+            coverage={'research':'registered_staged_markdown_and_text','chatgpt-archive':'partial_archive_visible_messages_all_branches','book-knowledge':'selected_book_and_technique_markdown_summaries','claude-code-orion':'orion_local_claude_code_text_only_not_hosted_chats'}
             record={'source_id':source_id,'file':target.name,'sha256':digest,'source_coverage':coverage[source_id],'transport':'authenticated_orion_worker','note_count':int(meta['note_count']),'lossy_notes':int(meta['lossy_notes']),'job_id':job_id,'registry_sha256':registry_hash,'builder_sha256':builder_hash,'indexed_at':meta['indexed_at']}
             outfd,outname=tempfile.mkstemp(prefix='.manifest-',dir=ROOT);out=Path(outname)
             try:
@@ -81,4 +81,4 @@ def import_snapshot(job_id:str, registry_hash:str, builder_hash:str, source_id:s
         finally:tmp.unlink(missing_ok=True)
 
 if __name__=='__main__':
-    p=argparse.ArgumentParser(description=__doc__);p.add_argument('--source',choices=('research','chatgpt-archive','book-knowledge'),default='research');p.add_argument('--job-id',required=True);p.add_argument('--registry-sha256',required=True);p.add_argument('--builder-sha256',required=True);a=p.parse_args();print(json.dumps(import_snapshot(a.job_id,a.registry_sha256,a.builder_sha256,a.source)))
+    p=argparse.ArgumentParser(description=__doc__);p.add_argument('--source',choices=('research','chatgpt-archive','book-knowledge','claude-code-orion'),default='research');p.add_argument('--job-id',required=True);p.add_argument('--registry-sha256',required=True);p.add_argument('--builder-sha256',required=True);a=p.parse_args();print(json.dumps(import_snapshot(a.job_id,a.registry_sha256,a.builder_sha256,a.source)))

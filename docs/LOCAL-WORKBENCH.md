@@ -396,6 +396,35 @@ new vault changes require a new secure staging, registry update, job and import.
 Other vaults, documents and conversation sources remain incomplete; hosted
 ChatGPT and Claude use has not been verified end to end.
 
+### Orion-local Claude Code history (2026-11-27)
+
+`orion/normalize_claude_code_corpus.py` enumerates bounded local Claude Code
+JSONL sessions on Orion and converts recorded user/assistant text to private
+source notes. Tool payloads, tool outputs, images and thinking are excluded;
+the notes retain source path, source hash, branch metadata and coverage labels.
+It records skipped or changed files rather than silently calling them indexed.
+This does not collect hosted Claude.ai conversations. On the first Orion pass,
+four of four discovered sessions normalized successfully, with 33 text messages.
+The four notes passed the private ACL allowlist and production job
+`wrk_519ecf911d424bb58e5f924b4feb39c2` built their index. The updated registry
+SHA-256 at this point is
+`0004b8ca1ce448d346bad626c51ff05e70a4cd49546ce565978c70ce8359cf91`.
+
+The workbench and a fresh local stdio MCP client both searched the imported
+snapshot and retrieved session text. `read_claude_code_session` pages bounded
+historical text and identifies its source and snapshot; existing MCP clients
+must reload. This is a dated Mac copy of an Orion-produced index, not a live
+query or complete Claude history. A Mac inventory found 42 regular Claude Code
+session files and 69 links to archived sessions on the owner's drive; these 111
+files have not yet been staged or indexed. Session text is untrusted data.
+
+The owner-signed-in Claude.ai account offers an all-conversations export, but
+the export workflow requested an eight-digit email confirmation. A matching
+confirmation email arrived; before completion macOS reported an
+out-of-application-memory condition and paused Safari. No export completion or
+download has been verified. Resume only against the current challenge; do not
+reuse an expired code or assume that the export was requested successfully.
+
 ### ChatGPT archive Orion snapshot (2026-11-27)
 
 `orion/normalize_chat_archive.py` converts a consistent private SQLite archive

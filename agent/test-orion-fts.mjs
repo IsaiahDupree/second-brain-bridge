@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
 import { fileURLToPath } from 'node:url';
-import { queryOrionSnapshot } from './orion-fts.mjs';
+import { queryOrionSnapshot, readClaudeCodeSnapshot } from './orion-fts.mjs';
 
 test('read Orion-format FTS snapshot and reject wrong source identity', async () => {
   const dir = await mkdtemp(join(tmpdir(), 'orion-fts-'));
@@ -42,4 +42,23 @@ test('conversation snapshots retain original title, identity and coverage', asyn
     assert.equal(result.results[0].archive_conversation_id, 'c123');
     assert.equal(result.results[0].archive_coverage, 'excerpt');
   } finally { await rm(dir, { recursive: true, force: true }); }
+});
+
+test('Claude Code snapshots retain provenance and paginate real session text', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'orion-claude-fts-'));
+  try {
+    const vault = join(dir, 'vault'), output = join(dir, 'index.sqlite'); await mkdir(vault);
+    const id = 'orion-0123456789abcdef01234567';
+    const metadata = { machine:'orion', source_type:'claude_code_jsonl', source_sha256:'a'.repeat(64), source_relative_path:'project/01234567-0123-0123-0123-0123456789ab.jsonl', coverage:'text_blocks_only_all_recorded_branches' };
+    const text = `# Claude Code session\r\n\r\nMetadata: \`${JSON.stringify(metadata)}\`\r\n\r\nDistinctive session content 🧠 continues.\r\n`;
+    await writeFile(join(vault,id+'.md'),text);
+    await promisify(execFile)('python3', [fileURLToPath(new URL('../orion/build_index.py', import.meta.url)), '--source', vault, '--output', output, '--source-id', 'claude-code-orion']);
+    const search = await queryOrionSnapshot(output,'claude-code-orion',vault,['distinctive']);
+    assert.equal(search.results[0].session_source,metadata.source_relative_path);
+    let offset=0, body='';
+    while(offset!==null) {const page=await readClaudeCodeSnapshot(output,id,offset,17);body+=page.body;offset=page.next_offset;}
+    assert.equal(body,text);
+    await assert.rejects(() => readClaudeCodeSnapshot(output,'../outside',0,10),/Invalid/);
+    await assert.rejects(() => readClaudeCodeSnapshot(output,id,-1,10),/Invalid/);
+  } finally { await rm(dir,{recursive:true,force:true}); }
 });

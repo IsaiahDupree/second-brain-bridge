@@ -9,7 +9,7 @@ import { basename, join, relative, sep } from 'node:path';
 import { promisify } from 'node:util';
 import { searchLearnings } from './learning-store.mjs';
 import { searchArchive } from './chat-archive.mjs';
-import { queryOrionSnapshot } from './orion-fts.mjs';
+import { queryOrionSnapshot, readClaudeCodeSnapshot } from './orion-fts.mjs';
 
 const run = promisify(execFile), home = homedir();
 const STOP = new Set('a an and are as at be by can could do for from how i in is it me my of on or our please the this to use want we what when with you your'.split(' '));
@@ -65,11 +65,9 @@ async function spotlightSearch(source, terms, limit) {
   return { id: source.id, label: source.label, type: source.type, status: 'available', coverage: 'spotlight_coverage_and_freshness_unknown', results };
 }
 
-async function orionSnapshotSearch(sourceId, terms, limit) {
-  if (!['research', 'chatgpt-archive', 'book-knowledge'].includes(sourceId)) throw new Error('invalid_snapshot_source');
+async function verifiedOrionSnapshot(sourceId) {
+  if (!['research', 'chatgpt-archive', 'book-knowledge', 'claude-code-orion'].includes(sourceId)) throw new Error('invalid_snapshot_source');
   const dir = join(home, 'Library', 'Application Support', 'SecondBrainBridge', 'orion-snapshots');
-  const labels = { research: 'Research vault', 'chatgpt-archive': 'ChatGPT archive', 'book-knowledge': 'Book and technique notes' };
-  const base = { id: `orion-${sourceId}`, label: `${labels[sourceId]} · Orion snapshot`, type: 'orion_fts_snapshot' };
   const info = await lstat(dir);
   if (!info.isDirectory() || info.isSymbolicLink() || info.uid !== process.getuid() || (info.mode & 0o077)) throw new Error('unsafe_snapshot_directory');
   const manifestPath = join(dir, `${sourceId}-current.json`);
@@ -81,17 +79,30 @@ async function orionSnapshotSearch(sourceId, terms, limit) {
   if (!snapshotInfo.isFile() || snapshotInfo.isSymbolicLink() || snapshotInfo.uid !== process.getuid() || (snapshotInfo.mode & 0o077) || snapshotInfo.size > 8 * 1024 * 1024) throw new Error('unsafe_snapshot_file');
   const digest = createHash('sha256').update(await readFile(path)).digest('hex');
   if (digest !== manifest.sha256) throw new Error('snapshot_hash_mismatch');
+  return {path,manifest,dir};
+}
+
+async function orionSnapshotSearch(sourceId, terms, limit) {
+  const {path,manifest,dir} = await verifiedOrionSnapshot(sourceId);
+  const labels = { research: 'Research vault', 'chatgpt-archive': 'ChatGPT archive', 'book-knowledge': 'Book and technique notes', 'claude-code-orion': 'Orion Claude Code sessions' };
+  const base = { id: `orion-${sourceId}`, label: `${labels[sourceId]} · Orion snapshot`, type: 'orion_fts_snapshot' };
   const root = sourceId === 'research' ? await realpath(sources.find(source => source.id === 'research').path) : sourceId === 'book-knowledge' ? await realpath(bookRoot) : dir;
   const found = await queryOrionSnapshot(path, sourceId, root, terms, limit);
   if (found.note_count !== manifest.note_count || found.lossy_notes !== manifest.lossy_notes) throw new Error('snapshot_coverage_mismatch');
   const results = found.results.map(result => {
     if (sourceId === 'research' || sourceId === 'book-knowledge') return { ...result, snapshot_source_id: base.id };
+    if (sourceId === 'claude-code-orion') {
+      const id = basename(result.path).replace(/\.md$/i, '');
+      if (!/^orion-[a-f0-9]{24}$/.test(id)) throw new Error('invalid_session_id');
+      const {path: ignoredPath, ...rest} = result;
+      return {...rest, session_id:id, snapshot_source_id:base.id};
+    }
     const filename = basename(result.path), id = filename.replace(/\.md$/i, '');
     if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id) || result.archive_conversation_id !== id) throw new Error('invalid_conversation_id');
     const { path: ignoredPath, ...rest } = result;
     return { ...rest, source_id: 'chatgpt-archive', snapshot_source_id: base.id, conversation_id: id, coverage: result.archive_coverage, url: `https://chatgpt.com/c/${id}` };
   });
-  const coverage = { research: 'dated_staged_markdown_and_text_snapshot', 'chatgpt-archive': 'partial_archive_all_recorded_visible_branches', 'book-knowledge': 'selected_book_summaries_and_technique_notes_not_full_books' };
+  const coverage = { research: 'dated_staged_markdown_and_text_snapshot', 'chatgpt-archive': 'partial_archive_all_recorded_visible_branches', 'book-knowledge': 'selected_book_summaries_and_technique_notes_not_full_books', 'claude-code-orion': 'orion_local_claude_code_text_only_not_hosted_chats' };
   return { ...base, status: 'available', coverage: coverage[sourceId], indexed_at: found.indexed_at,
     job_id: /^wrk_[a-f0-9]{32}$/.test(manifest.job_id || '') ? manifest.job_id : null, transport: manifest.transport === 'authenticated_orion_worker' ? 'authenticated_orion_worker' : 'manual_orion_transfer',
     note_count: found.note_count, lossy_notes: found.lossy_notes, manifest_sha256: found.manifest_sha256, results };
@@ -110,6 +121,8 @@ export async function searchSecondBrain(query, limit = 8, { learningRoot } = {})
   catch (error) { resolved.push({ id: 'orion-chatgpt-archive', label: 'ChatGPT archive · Orion snapshot', type: 'orion_fts_snapshot', status: 'unavailable', reason: error.code || error.message || 'search_failed', results: [] }); }
   try { resolved.push(await orionSnapshotSearch('book-knowledge', terms, count)); }
   catch (error) { resolved.push({ id: 'orion-book-knowledge', label: 'Book and technique notes · Orion snapshot', type: 'orion_fts_snapshot', status: 'unavailable', reason: error.code || error.message || 'search_failed', results: [] }); }
+  try { resolved.push(await orionSnapshotSearch('claude-code-orion', terms, count)); }
+  catch (error) { resolved.push({ id: 'orion-claude-code-orion', label: 'Orion Claude Code sessions · Orion snapshot', type: 'orion_fts_snapshot', status: 'unavailable', reason: error.code || error.message || 'search_failed', results: [] }); }
   try {
     const archive = await searchArchive(terms.join(' '), count);
     resolved.push(archive);
@@ -122,6 +135,12 @@ export async function searchSecondBrain(query, limit = 8, { learningRoot } = {})
     resolved.push({ id: 'learning-candidates', label: 'Shared learning candidates', type: 'bounded_local_records', status: 'available', coverage: 'candidate_records_only', results: candidates.map(c => ({ source_id: 'learning-candidates', candidate_id: c.id, path: c.path, title: c.title, snippet: c.lesson, evidence: 'unverified_candidate', recorded_at: c.recorded_at, project: c.project })) });
   } catch (error) { resolved.push({ id: 'learning-candidates', label: 'Shared learning candidates', status: 'unavailable', reason: error.code || 'search_failed', results: [] }); }
   return { query, generated_at: new Date().toISOString(), sources: resolved, warning: 'Search is incomplete by design; verify sources and freshness before relying on a result.' };
+}
+
+export async function getClaudeCodeSession(id, offset = 0, limit = 10000) {
+  const {path,manifest} = await verifiedOrionSnapshot('claude-code-orion');
+  const result = await readClaudeCodeSnapshot(path,id,offset,limit);
+  return {...result, job_id:manifest.job_id, snapshot_artifact_sha256:manifest.sha256, coverage:'orion_local_claude_code_text_only_not_hosted_chats'};
 }
 
 export async function getKnowledgeNote(sourceId, path) {
