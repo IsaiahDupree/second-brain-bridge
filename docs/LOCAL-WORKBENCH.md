@@ -186,3 +186,15 @@ not an authenticated queue submission, a production service deployment, or a
 full-vault snapshot. The staged private test contains a copy of that note and
 its index and is retained for verification. The ACE allowlist check does not
 by itself prove effective access or absence of access through every share.
+
+On 2026-11-27, an isolated Windows-side handler acceptance used the existing
+private-v2 stage and actual `Home.md` test copy. A fresh registry pinned the
+source, Windows Python, builder, handler and ACL checker. With the configured
+private jobs root, `configured_private_root`, `validate`, and `command` all
+succeeded; the launched builder produced a one-note SQLite index whose integrity
+check passed and whose FTS matched `Home`. Recursive ACL review passed on the
+resulting private test job directory. This was a direct handler invocation,
+not admission through the live HTTP queue. The video-analysis job running in
+the shared worker prevented a service switch during this check; it was not
+interrupted. Production registration, queue lifecycle, safe restart/rollback,
+and full vault indexing remain unverified.
