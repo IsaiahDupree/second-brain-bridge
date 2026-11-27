@@ -39,6 +39,16 @@ def prepare(worker: Path, schema: Path, worker_sha: str, schema_sha: str, output
          '        return private_job_routing.job_path(self.jobs_root, self.private_jobs_root, job_id)\n'),
         ('        for path in sorted(self.jobs_root.glob("wrk_*/job.json")):\n',
          '        for path in private_job_routing.recovery_records(self.jobs_root, self.private_jobs_root):\n'),
+        ('        if profile == "gpu-exclusive":\n',
+         '        if job_type == "knowledge.vault_index":\n'
+         '            if self.private_jobs_root is None:\n'
+         '                reasons.append("protected knowledge job root is unavailable")\n'
+         '            else:\n'
+         '                private_free = shutil.disk_usage(self.private_jobs_root).free / (1024 ** 3)\n'
+         '                snapshot["private_output_disk_free_gb"] = round(private_free, 2)\n'
+         '                if private_free < minimum_disk:\n'
+         '                    reasons.append(f"private output free disk {private_free:.2f} GB is below {minimum_disk:.2f} GB")\n'
+         '        if profile == "gpu-exclusive":\n'),
         ('        job_dir = self._job_dir(job_id)\n        (job_dir / "out").mkdir(parents=True)\n',
          '        if job_type == "knowledge.vault_index":\n'
          '            private_root = knowledge_worker.configured_private_root()\n'

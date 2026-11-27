@@ -27,6 +27,11 @@ os.environ['ORION_KNOWLEDGE_INDEX_REGISTRY']=str(registry.resolve())
 params={'vault_id':'fixture','registry_sha256':sha(registry),'builder_sha256':sha(builder),'timeout_sec':60}
 config=WorkerConfig(home=root/'worker',input_root=root/'input',min_free_ram_gb=0,min_free_disk_gb=0,gpu_reserve_mb=0,max_cpu_percent=100)
 service=WorkerService(config,start_thread=False)
+service.config.min_free_disk_gb=1_000_000_000
+snapshot, reasons=service._admission('cpu-heavy', 0, 'knowledge.vault_index', params)
+assert snapshot['private_output_disk_free_gb'] >= 0
+assert any('private output free disk' in reason for reason in reasons)
+service.config.min_free_disk_gb=0
 job=service.submit('knowledge.vault_index',params,'isolated-fixture',request_id='second-brain-fixture-20261127')
 assert service.submit('knowledge.vault_index',params,'isolated-fixture',request_id='second-brain-fixture-20261127')['job_id']==job['job_id']
 service._run(job['job_id'])
