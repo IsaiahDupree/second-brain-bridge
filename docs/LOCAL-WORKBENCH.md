@@ -311,3 +311,17 @@ verified and the control-plane receipt is `cmd_b40c3f5b19e64eef808656ba5ba40115`
 None of these tests switched or restarted the live task, proved production
 queue submission, or established why the earlier live switch failed. The
 current live worker remains the original release.
+
+### V3 isolated queue acceptance (2026-11-27)
+
+`orion/isolated_queue_acceptance.py` starts the actual v3 API in a private
+Orion test home on loopback port 18792, submits `knowledge.vault_index` against
+a protected copy of the real research-vault Home note, polls its real queue,
+fetches the SQLite artifact through the authenticated endpoint, checks the
+artifact SHA-256 and runs an FTS query. The job succeeded, used the private job
+root, and returned one matching note. The test API exited and its listener was
+verified absent. The first run exposed a Windows SQLite-handle cleanup error;
+the test-owned directory was removed after the process exited, the connection
+was explicitly closed, and the revised test passed cleanly. The current main
+Orion worker still responded afterward. This is isolated acceptance, not a
+production worker deployment, a full-vault index or cross-client verification.
