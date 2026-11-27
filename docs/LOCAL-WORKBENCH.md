@@ -472,9 +472,10 @@ adds collection hubs and membership links for the four staged book/technique
 directories. Those links indicate folder membership. The generator also adds
 links when a source note explicitly names a book and that name matches exactly
 one book-summary title in the same collection; it does not infer relationships
-from similarity. Snapshot notes link to the corresponding live
-Mac files; three sampled target paths were checked to exist. Source links have
-not yet been acceptance-tested by clicking them inside Obsidian.
+from similarity. Snapshot notes link to the corresponding live Mac files; three
+sampled target paths were checked to exist. One link was clicked in Obsidian,
+and after its external-link confirmation and the macOS Documents access prompt,
+the exact original file opened in the Mac's default Markdown editor.
 
 The v4 archive was built on Orion with 179 research Markdown files, two research
 text files, 111 book/technique Markdown files and five generated hub notes.
@@ -493,10 +494,13 @@ existing local Second Brain Node Status plugin reported 295 Markdown notes,
 and its metadata showed the trading-book hub had 19 resolved outgoing links,
 20 incoming links and no unresolved links. Those are note/link counts for this
 projection, not a count of every graph vertex under arbitrary Obsidian filters.
-The v4 export corrects a 1970-era projection timestamp and adds source links
-and citations; its Obsidian UI acceptance remains pending until it is opened
-and checked. The displayed modified time is projection build time, not the
-original source's modification time.
+The v4 export corrects a 1970-era projection timestamp and adds source links and
+citations. It was opened in Obsidian: the status plugin reported 295 Markdown
+notes, and the High-Frequency Trading note showed two resolved outgoing links,
+one to its collection and one to the explicitly named book summary. The
+displayed modified time is projection build time, not the original source's
+modification time. A real JetKVM screenshot of this v4 graph is retained in the
+private captures directory.
 All projection copies are dated; editing them does not modify the originals,
 and rebuilding from refreshed sources is still manual. ChatGPT/Claude history,
 all repositories, attachments and full books remain outside this graph.
