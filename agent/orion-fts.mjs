@@ -12,8 +12,10 @@ export async function queryOrionSnapshot(path, sourceId, root, terms, limit = 8)
   try {
     const meta = Object.fromEntries(db.prepare('SELECT key,value FROM metadata').all().map(row => [row.key, row.value]));
     if (meta.format !== 'orion-fts-v1' || meta.source_id !== sourceId || !meta.indexed_at || !/^[a-f0-9]{64}$/.test(meta.manifest_sha256 || '')) throw new Error('Snapshot identity or metadata mismatch');
+    const hasEncoding = db.prepare('PRAGMA table_info(notes)').all().some(column => column.name === 'encoding');
+    const encodingColumns = hasEncoding ? 'notes.encoding, notes.replacement_count,' : "'unknown' AS encoding, NULL AS replacement_count,";
     const expression = terms.map(t => `"${t}"`).join(' OR ');
-    const rows = db.prepare(`SELECT notes.rel, notes.title, notes.mtime, notes.sha256,
+    const rows = db.prepare(`SELECT notes.rel, notes.title, notes.mtime, notes.sha256, ${encodingColumns}
       snippet(notes_fts, 1, '', '', ' … ', 40) AS snippet
       FROM notes_fts JOIN notes ON notes.rowid=notes_fts.rowid
       WHERE notes_fts MATCH ? ORDER BY bm25(notes_fts, 3.0, 1.0), notes.mtime DESC LIMIT ?`).all(expression, Math.max(1, Math.min(limit, 20)));
@@ -21,9 +23,10 @@ export async function queryOrionSnapshot(path, sourceId, root, terms, limit = 8)
       const rel = normalize(row.rel);
       if (!rel || isAbsolute(rel) || rel === '..' || rel.startsWith('..' + sep)) throw new Error('Unsafe note path in snapshot');
       return { source_id: sourceId, path: join(root, rel), title: row.title, snippet: row.snippet,
-        observed_mtime: new Date(row.mtime).toISOString(), sha256: row.sha256, evidence: 'orion_snapshot' };
+        observed_mtime: new Date(row.mtime).toISOString(), sha256: row.sha256, encoding: row.encoding, replacement_count: row.replacement_count, evidence: 'orion_snapshot' };
     });
     return { indexed_at: meta.indexed_at, source_id: sourceId, manifest_sha256: meta.manifest_sha256,
-      note_count: Number(meta.note_count), ignored_symlinks: Number(meta.ignored_symlinks), results };
+      note_count: Number(meta.note_count), ignored_symlinks: Number(meta.ignored_symlinks),
+      lossy_notes: meta.lossy_notes === undefined ? null : Number(meta.lossy_notes), results };
   } finally { db.close(); }
 }

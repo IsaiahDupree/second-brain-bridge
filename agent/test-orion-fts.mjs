@@ -19,5 +19,12 @@ test('read Orion-format FTS snapshot and reject wrong source identity', async ()
     assert.equal(result.results[0].evidence, 'orion_snapshot');
     await assert.rejects(() => queryOrionSnapshot(output, 'agent-memory', vault, ['architecture']), /identity/);
     await assert.rejects(() => queryOrionSnapshot(output, 'research', vault, ['" OR *']), /Invalid search terms/);
+    await writeFile(join(vault, 'damaged.md'), Buffer.concat([Buffer.from('# Damaged\n\nUnique evidence '), Buffer.from([0xff]), Buffer.from(' remains.\n')]));
+    await promisify(execFile)('python3', [fileURLToPath(new URL('../orion/build_index.py', import.meta.url)), '--source', vault, '--output', output, '--source-id', 'research', '--replace-invalid-utf8']);
+    const lossy = await queryOrionSnapshot(output, 'research', vault, ['unique']);
+    assert.equal(lossy.lossy_notes, 1);
+    assert.equal(lossy.results[0].encoding, 'utf8_replacement');
+    assert.equal(lossy.results[0].replacement_count, 1);
+
   } finally { await rm(dir, { recursive: true, force: true }); }
 });

@@ -325,3 +325,30 @@ the test-owned directory was removed after the process exited, the connection
 was explicitly closed, and the revised test passed cleanly. The current main
 Orion worker still responded afterward. This is isolated acceptance, not a
 production worker deployment, a full-vault index or cross-client verification.
+
+### Research-vault Orion snapshot available (2026-11-27)
+
+A note-only transfer of the iCloud research vault was staged privately on Orion:
+181 regular Markdown/text files (179 Markdown, two text), 3,940,774 source bytes.
+The note inventory matched before and after transfer; no iCloud placeholders or
+note symlinks were observed in that inventory. A recursive strict ACL allowlist
+check passed for the 252 staged filesystem entries. The first broad archive
+attempt timed out during an iCloud read and was not imported; the successful
+transfer used note files only.
+
+The strict Orion builder initially rejected two Markdown files with malformed
+UTF-8. The updated builder retains strict behavior by default; an explicit
+`--replace-invalid-utf8` opt-in indexes readable text with replacement
+characters and records encoding and replacement counts per note. Using that
+option, Orion built a 181-file snapshot with two labeled lossy notes. The
+staging manifest and index manifest hashes matched. The source files were not
+modified. The snapshot was manually transferred over pinned SSH, checked
+against Orion's SHA-256, and stored owner-only on the Mac. Federated search
+exposes it as `orion-research`, with source date, 181-file coverage and the two
+lossy notes. Individual search results retain their encoding status and can
+open the current research-vault note. Both the local workbench endpoint and a
+fresh stdio MCP process returned results from this source. Twelve Python and
+eight Node checks passed. This is a dated snapshot, not an automatic refresh;
+it excludes non-text documents and other vaults, and the live Orion queue
+still has not been switched to the indexing release. Hosted ChatGPT/Claude
+end-to-end access is not established by local MCP acceptance.

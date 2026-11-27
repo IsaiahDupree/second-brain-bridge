@@ -33,6 +33,21 @@ class IndexIntegration(unittest.TestCase):
             self.assertEqual(hashlib.sha256(target.read_bytes()).hexdigest(), original)
             self.assertEqual(list(base.glob('.brain-index-*')), [])
 
+    def test_invalid_utf8_requires_opt_in_and_is_labeled(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp); source = root / 'vault'; source.mkdir()
+            (source / 'damaged.md').write_bytes(b'# Damaged\n\nSearchable evidence \xff remains.\n')
+            output = root / 'snapshot.sqlite'
+            with self.assertRaises(UnicodeDecodeError):
+                build(source, output, 'test')
+            self.assertFalse(output.exists())
+            result = build(source, output, 'test', replace_invalid_utf8=True)
+            self.assertEqual(result['lossy_notes'], '1')
+            self.assertEqual(result['replacement_count'], '1')
+            with sqlite3.connect(output) as db:
+                self.assertEqual(db.execute('SELECT encoding,replacement_count FROM notes').fetchone(), ('utf8_replacement', 1))
+                self.assertEqual(db.execute('SELECT count(*) FROM notes_fts WHERE notes_fts MATCH ?', ('evidence',)).fetchone()[0], 1)
+
     def test_output_inside_vault_is_rejected(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)

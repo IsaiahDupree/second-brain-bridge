@@ -3,12 +3,13 @@
 import { createHash } from 'node:crypto';
 import { execFile } from 'node:child_process';
 import { existsSync } from 'node:fs';
-import { lstat, open, realpath } from 'node:fs/promises';
+import { lstat, open, realpath, readFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { basename, join, relative, sep } from 'node:path';
 import { promisify } from 'node:util';
 import { searchLearnings } from './learning-store.mjs';
 import { searchArchive } from './chat-archive.mjs';
+import { queryOrionSnapshot } from './orion-fts.mjs';
 
 const run = promisify(execFile), home = homedir();
 const STOP = new Set('a an and are as at be by can could do for from how i in is it me my of on or our please the this to use want we what when with you your'.split(' '));
@@ -62,6 +63,28 @@ async function spotlightSearch(source, terms, limit) {
   return { id: source.id, label: source.label, type: source.type, status: 'available', coverage: 'spotlight_coverage_and_freshness_unknown', results };
 }
 
+async function orionResearchSearch(terms, limit) {
+  const dir = join(home, 'Library', 'Application Support', 'SecondBrainBridge', 'orion-snapshots');
+  const base = { id: 'orion-research', label: 'Research vault · Orion snapshot', type: 'orion_fts_snapshot' };
+  const info = await lstat(dir);
+  if (!info.isDirectory() || info.isSymbolicLink() || info.uid !== process.getuid() || (info.mode & 0o077)) throw new Error('unsafe_snapshot_directory');
+  const manifestPath = join(dir, 'research-current.json');
+  const manifestInfo = await lstat(manifestPath);
+  if (!manifestInfo.isFile() || manifestInfo.isSymbolicLink() || manifestInfo.uid !== process.getuid() || (manifestInfo.mode & 0o077) || manifestInfo.size > 8192) throw new Error('unsafe_snapshot_manifest');
+  const manifest = JSON.parse(await readFile(manifestPath, 'utf8'));
+  if (manifest.source_id !== 'research' || !/^[a-f0-9]{64}$/.test(manifest.sha256 || '') || manifest.file !== `research-${manifest.sha256}.sqlite`) throw new Error('snapshot_manifest_invalid');
+  const path = join(dir, manifest.file), snapshotInfo = await lstat(path);
+  if (!snapshotInfo.isFile() || snapshotInfo.isSymbolicLink() || snapshotInfo.uid !== process.getuid() || (snapshotInfo.mode & 0o077) || snapshotInfo.size > 8 * 1024 * 1024) throw new Error('unsafe_snapshot_file');
+  const digest = createHash('sha256').update(await readFile(path)).digest('hex');
+  if (digest !== manifest.sha256) throw new Error('snapshot_hash_mismatch');
+  const root = await realpath(sources.find(source => source.id === 'research').path);
+  const found = await queryOrionSnapshot(path, 'research', root, terms, limit);
+  if (found.note_count !== manifest.note_count || found.lossy_notes !== manifest.lossy_notes) throw new Error('snapshot_coverage_mismatch');
+  return { ...base, status: 'available', coverage: 'dated_staged_markdown_and_text_snapshot', indexed_at: found.indexed_at,
+    note_count: found.note_count, lossy_notes: found.lossy_notes, manifest_sha256: found.manifest_sha256,
+    results: found.results.map(result => ({ ...result, snapshot_source_id: base.id })) };
+}
+
 export async function searchSecondBrain(query, limit = 8, { learningRoot } = {}) {
   const terms = queryTerms(query), count = Math.max(1, Math.min(Number(limit) || 8, 20));
   if (!terms.length) return { query, generated_at: new Date().toISOString(), sources: [], warning: 'No searchable terms.' };
@@ -69,6 +92,8 @@ export async function searchSecondBrain(query, limit = 8, { learningRoot } = {})
     try { return await (source.type === 'spotlight' ? spotlightSearch(source, terms, count) : snapshotSearch(source, terms, count)); }
     catch (error) { return { id: source.id, label: source.label, type: source.type, status: 'unavailable', reason: error.code || 'search_failed', results: [] }; }
   }));
+  try { resolved.push(await orionResearchSearch(terms, count)); }
+  catch (error) { resolved.push({ id: 'orion-research', label: 'Research vault · Orion snapshot', type: 'orion_fts_snapshot', status: 'unavailable', reason: error.code || error.message || 'search_failed', results: [] }); }
   try { resolved.push(await searchArchive(terms.join(' '), count)); }
   catch { resolved.push({ id: 'chatgpt-archive', label: 'ChatGPT archive', type: 'private_local_fts', status: 'unavailable', reason: 'archive_unavailable', results: [] }); }
   try {

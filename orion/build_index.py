@@ -59,7 +59,7 @@ def inventory(root: Path) -> tuple[list[tuple[str, int, int]], int]:
     return rows, ignored_links
 
 
-def build(source: Path, output: Path, source_id: str) -> dict:
+def build(source: Path, output: Path, source_id: str, *, replace_invalid_utf8: bool = False) -> dict:
     root = source.resolve(strict=True)
     if not root.is_dir() or not source_id.strip() or len(source_id) > 100:
         raise ValueError('source must be a directory and source_id must be 1–100 characters')
@@ -74,14 +74,15 @@ def build(source: Path, output: Path, source_id: str) -> dict:
         os.fchmod(fd, 0o600)
     os.close(fd)
     tmp = Path(tmp_name)
-    count, ignored_links = 0, 0
+    count, ignored_links, lossy_notes, replacement_count = 0, 0, 0, 0
     manifest = hashlib.sha256()
     try:
         db = sqlite3.connect(tmp)
         try:
             db.executescript('''PRAGMA journal_mode=DELETE; PRAGMA secure_delete=ON;
                 CREATE TABLE notes (rel TEXT PRIMARY KEY, title TEXT NOT NULL, text TEXT NOT NULL,
-                                    mtime REAL NOT NULL, size INTEGER NOT NULL, sha256 TEXT NOT NULL);
+                                    mtime REAL NOT NULL, size INTEGER NOT NULL, sha256 TEXT NOT NULL,
+                                    encoding TEXT NOT NULL, replacement_count INTEGER NOT NULL);
                 CREATE VIRTUAL TABLE notes_fts USING fts5(title, text, content=notes, content_rowid=rowid);
                 CREATE TABLE metadata (key TEXT PRIMARY KEY, value TEXT NOT NULL);''')
             initial, ignored_links = inventory(root)
@@ -93,10 +94,21 @@ def build(source: Path, output: Path, source_id: str) -> dict:
                 after = path.stat()
                 if (expected_mtime_ns, expected_size) != (after.st_mtime_ns, after.st_size) or len(data) != expected_size:
                     raise RuntimeError(f'note changed while indexing: {rel}')
-                text = data.decode('utf-8')
+                encoding = 'utf8'
+                replacements = 0
+                try:
+                    text = data.decode('utf-8')
+                except UnicodeDecodeError:
+                    if not replace_invalid_utf8:
+                        raise
+                    text = data.decode('utf-8', errors='replace')
+                    replacements = text.count('\ufffd')
+                    encoding = 'utf8_replacement'
+                    lossy_notes += 1
+                    replacement_count += replacements
                 title = next((line[2:].strip() for line in text.splitlines() if line.startswith('# ')), path.stem)
                 digest = hashlib.sha256(data).hexdigest()
-                db.execute('INSERT INTO notes VALUES (?,?,?,?,?,?)', (rel, title, text, after.st_mtime * 1000, len(data), digest))
+                db.execute('INSERT INTO notes VALUES (?,?,?,?,?,?,?,?)', (rel, title, text, after.st_mtime * 1000, len(data), digest, encoding, replacements))
                 manifest.update(json.dumps([rel, digest], ensure_ascii=False, separators=(',', ':')).encode() + b'\n')
                 count += 1
             if inventory(root) != (initial, ignored_links):
@@ -106,7 +118,8 @@ def build(source: Path, output: Path, source_id: str) -> dict:
             db.execute("INSERT INTO notes_fts(notes_fts) VALUES ('rebuild')")
             indexed_at = dt.datetime.now(dt.timezone.utc).isoformat().replace('+00:00', 'Z')
             values = {'source_id': source_id, 'indexed_at': indexed_at, 'note_count': str(count),
-                      'manifest_sha256': manifest.hexdigest(), 'ignored_symlinks': str(ignored_links), 'format': 'orion-fts-v1'}
+                      'manifest_sha256': manifest.hexdigest(), 'ignored_symlinks': str(ignored_links), 'lossy_notes': str(lossy_notes),
+                      'replacement_count': str(replacement_count), 'format': 'orion-fts-v1'}
             db.executemany('INSERT INTO metadata VALUES (?,?)', values.items())
             db.commit()
             if db.execute('PRAGMA integrity_check').fetchone()[0] != 'ok':
@@ -128,5 +141,6 @@ if __name__ == '__main__':
     parser.add_argument('--source', type=Path, required=True)
     parser.add_argument('--output', type=Path, required=True)
     parser.add_argument('--source-id', required=True)
+    parser.add_argument('--replace-invalid-utf8', action='store_true', help='Index malformed UTF-8 with replacement characters and label affected notes')
     args = parser.parse_args()
-    print(json.dumps(build(args.source, args.output, args.source_id)))
+    print(json.dumps(build(args.source, args.output, args.source_id, replace_invalid_utf8=args.replace_invalid_utf8)))
