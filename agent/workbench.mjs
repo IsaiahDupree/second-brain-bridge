@@ -8,7 +8,7 @@ import { join, dirname } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { catalogSkills, defaultSkillRoots, searchSkills } from './skill-catalog.mjs';
 import { listLearnings } from './learning-store.mjs';
-import { searchSecondBrain } from './federated-search.mjs';
+import { searchSecondBrain, getKnowledgeNote } from './federated-search.mjs';
 import { listReviews } from './learning-review.mjs';
 
 const home = homedir();
@@ -65,6 +65,7 @@ export function createWorkbench() {
       if (url.pathname === '/api/learnings') { const candidates = await listLearnings(undefined, 20); res.writeHead(200, { ...headers, 'Content-Type': 'application/json' }); return res.end(JSON.stringify({ candidates })); }
       if (url.pathname === '/api/learning-reviews') { const id = url.searchParams.get('id') || ''; if (!/^[a-f0-9]{24}$/.test(id)) { res.writeHead(400, headers); return res.end('Invalid id'); } const reviews = await listReviews(id); res.writeHead(200, { ...headers, 'Content-Type': 'application/json' }); return res.end(JSON.stringify({ reviews })); }
       if (url.pathname === '/api/search') { const data = await searchSecondBrain((url.searchParams.get('q') || '').slice(0, 300)); res.writeHead(200, { ...headers, 'Content-Type': 'application/json' }); return res.end(JSON.stringify(data)); }
+      if (url.pathname === '/api/note') { const note = await getKnowledgeNote(url.searchParams.get('source_id'), url.searchParams.get('path')); res.writeHead(200, { ...headers, 'Content-Type': 'application/json' }); return res.end(JSON.stringify(note)); }
       if (url.pathname === '/api/skills') {
         const catalog = await catalogSkills(await defaultSkillRoots());
         const query = (url.searchParams.get('q') || '').slice(0, 300);

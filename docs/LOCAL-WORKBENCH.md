@@ -22,7 +22,8 @@ The workbench does not refresh an index, crawl the vaults, connect to a relay,
 or write memory. Snapshot search refuses indexes larger than 32 MiB or 10,000
 notes on the Mac; larger-scale indexing and search need an Orion path. Spotlight
 search reads at most 20 live note prefixes (32 KiB each) and labels them as
-such. It displays recent learning
+such. A user may open a selected current note in the workbench; that view is
+bounded to 64 KiB and indicates truncation. It displays recent learning
 candidates from `~/.memory/vault/Shared-Agent-Learnings`. All four agent statuses are
 explicitly unverified here. The hosted ChatGPT relay and its local poller have
 not been restored by this change.
