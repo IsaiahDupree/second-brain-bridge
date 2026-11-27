@@ -13,11 +13,50 @@ import json
 import os
 from pathlib import Path
 import sqlite3
+import stat
 import tempfile
 
 MAX_FILE = 4 * 1024 * 1024
 MAX_NOTES = 100_000
 EXTENSIONS = {'.md', '.markdown', '.txt'}
+
+
+def is_link(path: Path) -> bool:
+    info = path.lstat()
+    return stat.S_ISLNK(info.st_mode) or bool(getattr(info, 'st_file_attributes', 0) & 0x400)
+
+
+def inventory(root: Path) -> tuple[list[tuple[str, int, int]], int]:
+    """Inventory twice around indexing; inaccessible entries fail the build."""
+    rows: list[tuple[str, int, int]] = []
+    ignored_links = 0
+    def fail(error: OSError) -> None:
+        raise error
+    for directory, dirs, files in os.walk(root, topdown=True, followlinks=False, onerror=fail):
+        base = Path(directory)
+        kept = []
+        for name in sorted(dirs):
+            if name.startswith('.'):
+                continue
+            if is_link(base / name):
+                ignored_links += 1
+            else:
+                kept.append(name)
+        dirs[:] = kept
+        for name in sorted(files):
+            path = base / name
+            if name.startswith('.') or path.suffix.lower() not in EXTENSIONS:
+                continue
+            if is_link(path):
+                ignored_links += 1
+                continue
+            info = path.stat()
+            if not stat.S_ISREG(info.st_mode) or info.st_size > MAX_FILE:
+                raise ValueError(f'unsupported note or note exceeds limit: {path.relative_to(root)}')
+            rows.append((path.relative_to(root).as_posix(), info.st_size, info.st_mtime_ns))
+            if len(rows) > MAX_NOTES:
+                raise ValueError('vault exceeds note limit')
+    return rows, ignored_links
 
 
 def build(source: Path, output: Path, source_id: str) -> dict:
@@ -31,7 +70,8 @@ def build(source: Path, output: Path, source_id: str) -> dict:
     if target.is_symlink():
         raise ValueError('output cannot be a symlink')
     fd, tmp_name = tempfile.mkstemp(prefix='.brain-index-', suffix='.sqlite', dir=parent)
-    os.fchmod(fd, 0o600)
+    if hasattr(os, 'fchmod'):
+        os.fchmod(fd, 0o600)
     os.close(fd)
     tmp = Path(tmp_name)
     count, ignored_links = 0, 0
@@ -44,33 +84,23 @@ def build(source: Path, output: Path, source_id: str) -> dict:
                                     mtime REAL NOT NULL, size INTEGER NOT NULL, sha256 TEXT NOT NULL);
                 CREATE VIRTUAL TABLE notes_fts USING fts5(title, text, content=notes, content_rowid=rowid);
                 CREATE TABLE metadata (key TEXT PRIMARY KEY, value TEXT NOT NULL);''')
-            for directory, dirs, files in os.walk(root, topdown=True, followlinks=False):
-                base = Path(directory)
-                ignored_links += sum((base / name).is_symlink() for name in dirs)
-                dirs[:] = sorted(name for name in dirs if not name.startswith('.') and not (base / name).is_symlink())
-                for name in sorted(files):
-                    path = base / name
-                    if name.startswith('.') or path.suffix.lower() not in EXTENSIONS:
-                        continue
-                    if path.is_symlink():
-                        ignored_links += 1
-                        continue
-                    before = path.stat()
-                    if not path.is_file() or before.st_size > MAX_FILE:
-                        raise ValueError(f'unsupported note or note exceeds limit: {path.relative_to(root)}')
-                    data = path.read_bytes()
-                    after = path.stat()
-                    if (before.st_mtime_ns, before.st_size) != (after.st_mtime_ns, after.st_size) or len(data) != before.st_size:
-                        raise RuntimeError(f'note changed while indexing: {path.relative_to(root)}')
-                    text = data.decode('utf-8')
-                    rel = path.relative_to(root).as_posix()
-                    title = next((line[2:].strip() for line in text.splitlines() if line.startswith('# ')), path.stem)
-                    digest = hashlib.sha256(data).hexdigest()
-                    db.execute('INSERT INTO notes VALUES (?,?,?,?,?,?)', (rel, title, text, before.st_mtime * 1000, len(data), digest))
-                    manifest.update(json.dumps([rel, digest], ensure_ascii=False, separators=(',', ':')).encode() + b'\n')
-                    count += 1
-                    if count > MAX_NOTES:
-                        raise ValueError('vault exceeds note limit')
+            initial, ignored_links = inventory(root)
+            for rel, expected_size, expected_mtime_ns in initial:
+                path = root / rel
+                if is_link(path):
+                    raise RuntimeError(f'note became a link while indexing: {rel}')
+                data = path.read_bytes()
+                after = path.stat()
+                if (expected_mtime_ns, expected_size) != (after.st_mtime_ns, after.st_size) or len(data) != expected_size:
+                    raise RuntimeError(f'note changed while indexing: {rel}')
+                text = data.decode('utf-8')
+                title = next((line[2:].strip() for line in text.splitlines() if line.startswith('# ')), path.stem)
+                digest = hashlib.sha256(data).hexdigest()
+                db.execute('INSERT INTO notes VALUES (?,?,?,?,?,?)', (rel, title, text, after.st_mtime * 1000, len(data), digest))
+                manifest.update(json.dumps([rel, digest], ensure_ascii=False, separators=(',', ':')).encode() + b'\n')
+                count += 1
+            if inventory(root) != (initial, ignored_links):
+                raise RuntimeError('vault inventory changed during indexing')
             if count == 0:
                 raise ValueError('source contains no indexable notes; refusing to replace an existing snapshot')
             db.execute("INSERT INTO notes_fts(notes_fts) VALUES ('rebuild')")

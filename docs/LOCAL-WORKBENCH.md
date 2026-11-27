@@ -40,12 +40,16 @@ must register it and reload its MCP configuration. Registration is not proof
 that an agent will autonomously use the result.
 
 `orion/build_index.py` is a preparatory Orion-side FTS snapshot builder. It
-checks source stability, excludes and counts symlinks, fails on oversized or
-empty input, and atomically replaces a previous complete snapshot only after
+checks per-file state and compares inventories before and after reading,
+excludes and counts symlinks/reparse points, fails on inaccessible, oversized
+or empty input, and atomically replaces a previous snapshot only after
 SQLite integrity verification. Its tiny temporary-vault tests may run on the
 Mac; actual vault indexing must run as a registered authenticated Orion job.
 The job, secure staging and snapshot import are not yet registered or verified,
-so this component is not a production refresh path.
+so this component is not a production refresh path. Inventory checks do not
+provide an atomic filesystem snapshot; production input must be a stable,
+access-controlled staged copy. On Windows the staging and output directories
+must be protected by verified ACLs; POSIX mode bits are not an ACL guarantee.
 `agent/orion-fts.mjs` can query that format after a separately verified import;
 it validates the source identifier and note paths and uses the FTS index rather
 than scanning the vault. It is not yet connected to the workbench's live source

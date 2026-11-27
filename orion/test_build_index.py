@@ -4,7 +4,7 @@ import sqlite3
 import tempfile
 import unittest
 
-from build_index import MAX_FILE, build
+from build_index import MAX_FILE, build, inventory
 
 
 class IndexIntegration(unittest.TestCase):
@@ -38,6 +38,18 @@ class IndexIntegration(unittest.TestCase):
             root = Path(tmp)
             with self.assertRaisesRegex(ValueError, 'outside'):
                 build(root, root / 'snapshot.sqlite', 'test')
+
+    def test_inventory_detects_added_and_changed_notes(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            note = root / 'first.md'
+            note.write_text('first')
+            before = inventory(root)
+            (root / 'second.md').write_text('second')
+            self.assertNotEqual(inventory(root), before)
+            (root / 'second.md').unlink()
+            note.write_text('a different size')
+            self.assertNotEqual(inventory(root), before)
 
 
 if __name__ == '__main__':
