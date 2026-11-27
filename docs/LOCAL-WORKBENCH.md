@@ -59,6 +59,15 @@ so this component is not a production refresh path. Inventory checks do not
 provide an atomic filesystem snapshot; production input must be a stable,
 access-controlled staged copy. On Windows the staging and output directories
 must be protected by verified ACLs; POSIX mode bits are not an ACL guarantee.
+On 2026-11-27, `orion/provision_private_storage.ps1` created the empty Orion
+`%LOCALAPPDATA%\SecondBrainOrion` tree, including `private\jobs`, `vaults`, and
+`registry`. The pinned ACL checker accepted all five entries, the parent was
+allowlisted, and the worker task's `Isaia` identity matched the provisioning
+identity. Only administrative SMB shares were observed. This is an ACE
+allowlist check, not a complete effective-access or threat-model audit; local
+administrators and SYSTEM retain access. No source vaults were staged and the
+prepared worker has not been deployed. The provisioning script refuses to
+modify an existing tree.
 `agent/orion-fts.mjs` can query that format after a separately verified import;
 it validates the source identifier and note paths and uses the FTS index rather
 than scanning the vault. It is not yet connected to the workbench's live source
