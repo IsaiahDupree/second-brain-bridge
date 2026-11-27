@@ -76,3 +76,28 @@ test('loopback workbench serves live catalog and rejects hostile hosts and write
     assert.equal((await fetch(base + '/api/status', { method: 'POST' })).status, 403);
   } finally { await new Promise(resolve => server.close(resolve)); }
 });
+
+test('workbench records and reviews candidates with a same-origin session token', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'brain-workbench-write-'));
+  const root = join(dir, 'Shared-Agent-Learnings'), evidence = join(dir, 'evidence.txt');
+  await writeFile(evidence, 'Evidence for a bounded fixture.');
+  const server = createWorkbench({ learningRoot: root });
+  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+  try {
+    const base = `http://127.0.0.1:${server.address().port}`;
+    const token = (await (await fetch(base + '/api/session')).json()).token;
+    const candidate = { title: 'Fixture learning', lesson: 'Verify evidence', context: 'Isolated test', outcome: 'Observed', evidence: [evidence], agent: 'Test', project: 'Fixture' };
+    const send = (path, payload, origin = base, auth = token) => fetch(base + path, { method: 'POST', headers: { Origin: origin, 'Content-Type': 'application/json', 'X-Workbench-Token': auth }, body: JSON.stringify(payload) });
+    assert.equal((await send('/api/learnings', candidate, 'https://attacker.example')).status, 403);
+    assert.equal((await send('/api/learnings', candidate, base, 'wrong')).status, 403);
+    const created = await (await send('/api/learnings', candidate)).json();
+    assert.equal(created.status, 'candidate');
+    assert.equal((await (await send('/api/learnings', candidate)).json()).duplicate, true);
+    assert.equal((await (await fetch(base + '/api/learnings')).json()).candidates.length, 1);
+    const review = { candidate_id: created.id, disposition: 'supported', reviewer: 'Fixture reviewer', rationale: 'Checked file', evidence: [evidence] };
+    assert.equal((await send('/api/learning-reviews', { ...review, evidence: ['/outside'] })).status, 400);
+    assert.equal((await send('/api/learning-reviews', review)).status, 200);
+    const reviews = await (await fetch(base + '/api/learning-reviews?id=' + created.id)).json();
+    assert.equal(reviews.reviews[0].current_evidence[0].matches, true);
+  } finally { await new Promise(resolve => server.close(resolve)); await rm(dir, { recursive: true, force: true }); }
+});

@@ -1,15 +1,16 @@
-// Local-only, read-only operational view. Does not refresh indexes or contact a relay.
+// Local-only workbench. Candidate and review writes require a same-origin session.
+// It does not refresh indexes or contact a relay.
 import { createServer } from 'node:http';
-import { createHash } from 'node:crypto';
+import { createHash, randomBytes } from 'node:crypto';
 import { existsSync, readFileSync } from 'node:fs';
 import { realpath } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { join, dirname } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { catalogSkills, defaultSkillRoots, searchSkills } from './skill-catalog.mjs';
-import { listLearnings } from './learning-store.mjs';
+import { listLearnings, recordLearning } from './learning-store.mjs';
 import { searchSecondBrain, getKnowledgeNote } from './federated-search.mjs';
-import { listReviews } from './learning-review.mjs';
+import { listReviews, reviewLearning } from './learning-review.mjs';
 
 const home = homedir();
 const ui = readFileSync(join(dirname(fileURLToPath(import.meta.url)), 'workbench.html'));
@@ -50,20 +51,34 @@ export async function snapshot() {
     ], limitations: ['Index timestamps describe snapshots, not current vault coverage.', 'This view does not refresh indexes, execute skills, or verify remote agents.'] };
 }
 
-export function createWorkbench() {
+export function createWorkbench({ learningRoot } = {}) {
+  const token = randomBytes(32).toString('hex');
   return createServer(async (req, res) => {
     const host = String(req.headers.host || '').toLowerCase();
-    if (!/^(localhost|127\.0\.0\.1)(:\d+)?$/.test(host) || req.method !== 'GET' || req.headers.origin) {
+    const post = req.method === 'POST';
+    if (!/^(localhost|127\.0\.0\.1)(:\d+)?$/.test(host) || (!post && (req.method !== 'GET' || req.headers.origin)) ||
+        (post && (req.headers.origin !== `http://${host}` || req.headers['x-workbench-token'] !== token || req.headers['content-type'] !== 'application/json'))) {
       res.writeHead(403, { 'Content-Type': 'text/plain', 'Cache-Control': 'no-store' }); return res.end('Forbidden');
     }
     const url = new URL(req.url, `http://${host}`);
     const headers = { 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', 'Content-Security-Policy': "default-src 'self'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'self'; frame-ancestors 'none'", 'Referrer-Policy': 'no-referrer' };
     try {
+      if (post) {
+        if (!['/api/learnings', '/api/learning-reviews'].includes(url.pathname)) { res.writeHead(404, headers); return res.end(); }
+        let body = '';
+        for await (const chunk of req) { body += chunk; if (Buffer.byteLength(body) > 16384) { res.writeHead(413, headers); return res.end(); } }
+        try {
+          const input = JSON.parse(body);
+          const result = url.pathname === '/api/learnings' ? await recordLearning(input, learningRoot) : await reviewLearning(input, learningRoot);
+          res.writeHead(200, { ...headers, 'Content-Type': 'application/json' }); return res.end(JSON.stringify(result));
+        } catch { res.writeHead(400, { ...headers, 'Content-Type': 'application/json' }); return res.end(JSON.stringify({ error: 'Invalid record or evidence; check the required fields and local file paths.' })); }
+      }
+      if (url.pathname === '/api/session') { res.writeHead(200, { ...headers, 'Content-Type': 'application/json' }); return res.end(JSON.stringify({ token })); }
       if (url.pathname === '/') { res.writeHead(200, { ...headers, 'Content-Type': 'text/html; charset=utf-8' }); return res.end(ui); }
       if (url.pathname === '/api/health') { res.writeHead(200, { ...headers, 'Content-Type': 'application/json' }); return res.end(JSON.stringify({ ok: true, service: 'second-brain-workbench' })); }
       if (url.pathname === '/api/status') { const data = await snapshot(); res.writeHead(200, { ...headers, 'Content-Type': 'application/json' }); return res.end(JSON.stringify(data)); }
-      if (url.pathname === '/api/learnings') { const candidates = await listLearnings(undefined, 20); res.writeHead(200, { ...headers, 'Content-Type': 'application/json' }); return res.end(JSON.stringify({ candidates })); }
-      if (url.pathname === '/api/learning-reviews') { const id = url.searchParams.get('id') || ''; if (!/^[a-f0-9]{24}$/.test(id)) { res.writeHead(400, headers); return res.end('Invalid id'); } const reviews = await listReviews(id); res.writeHead(200, { ...headers, 'Content-Type': 'application/json' }); return res.end(JSON.stringify({ reviews })); }
+      if (url.pathname === '/api/learnings') { const candidates = await listLearnings(learningRoot, 20); res.writeHead(200, { ...headers, 'Content-Type': 'application/json' }); return res.end(JSON.stringify({ candidates })); }
+      if (url.pathname === '/api/learning-reviews') { const id = url.searchParams.get('id') || ''; if (!/^[a-f0-9]{24}$/.test(id)) { res.writeHead(400, headers); return res.end('Invalid id'); } const reviews = await listReviews(id, learningRoot); res.writeHead(200, { ...headers, 'Content-Type': 'application/json' }); return res.end(JSON.stringify({ reviews })); }
       if (url.pathname === '/api/search') { const data = await searchSecondBrain((url.searchParams.get('q') || '').slice(0, 300)); res.writeHead(200, { ...headers, 'Content-Type': 'application/json' }); return res.end(JSON.stringify(data)); }
       if (url.pathname === '/api/note') { const note = await getKnowledgeNote(url.searchParams.get('source_id'), url.searchParams.get('path')); res.writeHead(200, { ...headers, 'Content-Type': 'application/json' }); return res.end(JSON.stringify(note)); }
       if (url.pathname === '/api/skills') {

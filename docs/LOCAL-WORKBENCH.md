@@ -2,8 +2,9 @@
 
 Run `node agent/workbench.mjs` from this checkout and open
 `http://127.0.0.1:8842`. Set `SECONDBRAIN_WORKBENCH_PORT` to choose a port.
-The process binds IPv4 loopback, serves GET requests only and rejects requests
-with an Origin header or a non-local Host. It does not start automatically.
+The process binds IPv4 loopback and rejects non-local Host headers. Reads reject
+Origin headers; candidate and review writes require the exact local Origin,
+JSON content, and a per-process session token. It does not start automatically.
 
 The view inventories skill metadata from installed local roots and plugin
 cache roots, deduplicating identical real paths. Search uses exact-token ranking
@@ -23,7 +24,9 @@ snapshot for agent memory, macOS Spotlight's existing index for the research
 vault, and the bounded candidate store. Spotlight indexing coverage and
 freshness are unknown. Snapshot age is not proof of live vault coverage.
 The workbench does not refresh an index, crawl the vaults, connect to a relay,
-or write memory. Snapshot search refuses indexes larger than 32 MiB or 10,000
+or automatically promote memory. The interface can append learning candidates
+and evidence-linked reviews to the shared learning directory; reviews do not
+turn a claim into a verified global rule. Snapshot search refuses indexes larger than 32 MiB or 10,000
 notes on the Mac; larger-scale indexing and search need an Orion path. Spotlight
 search reads at most 20 live note prefixes (32 KiB each) and labels them as
 such. A user may open a selected current note in the workbench; that view is
