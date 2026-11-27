@@ -113,7 +113,8 @@ def build(source: Path, output: Path, source_id: str) -> dict:
                 raise RuntimeError('SQLite integrity check failed')
         finally:
             db.close()
-        with tmp.open('rb') as file:
+        # Windows FlushFileBuffers requires a handle opened for writing.
+        with tmp.open('r+b') as file:
             os.fsync(file.fileno())
         os.replace(tmp, target)
         return {**values, 'output': str(target)}
