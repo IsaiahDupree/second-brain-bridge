@@ -81,6 +81,7 @@ async function orionResearchSearch(terms, limit) {
   const found = await queryOrionSnapshot(path, 'research', root, terms, limit);
   if (found.note_count !== manifest.note_count || found.lossy_notes !== manifest.lossy_notes) throw new Error('snapshot_coverage_mismatch');
   return { ...base, status: 'available', coverage: 'dated_staged_markdown_and_text_snapshot', indexed_at: found.indexed_at,
+    job_id: /^wrk_[a-f0-9]{32}$/.test(manifest.job_id || '') ? manifest.job_id : null, transport: manifest.transport === 'authenticated_orion_worker' ? 'authenticated_orion_worker' : 'manual_orion_transfer',
     note_count: found.note_count, lossy_notes: found.lossy_notes, manifest_sha256: found.manifest_sha256,
     results: found.results.map(result => ({ ...result, snapshot_source_id: base.id })) };
 }

@@ -369,3 +369,29 @@ checker and `replace` policy are hash-pinned. Its creation was recorded as
 `cmd_8f99539c0ec44d969c1986b62727d991`. Preparing the registry does not
 activate the job. The live scheduled task remains on the original release;
 production switching and an automatically refreshed Mac snapshot remain open.
+
+### Production Orion queue and Mac import (2026-11-27)
+
+Before deployment, the live Orion task had advanced to the `riff-seek-db68b52`
+release. A hash-checked v5 release was prepared from that live version, keeping
+its existing job types and adding `knowledge.vault_index`. An isolated v5
+queue indexed the 181 staged research files and verified its artifact and
+source manifest; a separate v5 scheduled-launcher test passed and cleaned up.
+After both live worker and modeling queues were checked idle, the task was
+switched to v5. Receipt `cmd_9f205227658541a6aa2153a871a2f385` reports 26
+previous job types retained and 27 after switching. Orion's live job
+`wrk_82e2f32b0de84d0ea2d5e89e097b78ce` succeeded with the pinned research
+registry and builder; its private SQLite artifact is 6,283,264 bytes.
+
+`scripts/import_orion_snapshot.py` retrieves a specified successful job's
+artifact through the authenticated loopback Orion API, checks job type, source,
+registry and builder pins, artifact size/hash, SQLite integrity, counts and
+encoding metadata, then atomically updates the private Mac snapshot manifest.
+The prior snapshot remains retained. Re-import of the same job succeeded and a
+wrong registry pin was rejected without changing the current manifest. Actual
+workbench and fresh local MCP searches both returned results from the production
+job snapshot: 181 files, two with labeled UTF-8 replacements. The original v4
+and prior releases remain for rollback. This is not an automatic refresh:
+new vault changes require a new secure staging, registry update, job and import.
+Other vaults, documents and conversation sources remain incomplete; hosted
+ChatGPT and Claude use has not been verified end to end.

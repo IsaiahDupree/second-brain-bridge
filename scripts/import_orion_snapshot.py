@@ -1,0 +1,83 @@
+#!/usr/bin/env python3
+"""Import one successful Orion research-index artifact to the private Mac cache."""
+from __future__ import annotations
+import argparse,base64,datetime,fcntl,hashlib,json,os,re,sqlite3,stat,tempfile
+from pathlib import Path
+from urllib.request import Request,urlopen
+
+HOME=Path.home();BASE=HOME/'Library/Application Support/SecondBrainBridge';ROOT=BASE/'orion-snapshots'
+JOB=re.compile(r'wrk_[a-f0-9]{32}\Z'); HEX=re.compile(r'[a-f0-9]{64}\Z'); LIMIT=8*1024*1024
+
+def private_dir(p:Path):
+    st=p.lstat()
+    if not stat.S_ISDIR(st.st_mode) or stat.S_ISLNK(st.st_mode) or st.st_uid!=os.getuid() or st.st_mode&0o077:raise ValueError('unsafe private directory')
+
+def call(topic:str,params:dict)->dict:
+    token=(HOME/'.orion-control/token').read_text().strip()
+    if not token or '\n' in token or '\r' in token:raise ValueError('invalid local control token')
+    request=Request('http://127.0.0.1:8788/api/services/orion/'+topic,data=json.dumps({'params':params}).encode(),headers={'Authorization':'Bearer '+token,'Content-Type':'application/json'},method='POST')
+    with urlopen(request,timeout=60) as response:raw=response.read(13*1024*1024+1)
+    if len(raw)>13*1024*1024:raise ValueError('response exceeds limit')
+    result=json.loads(raw)
+    if result.get('ok') is not True:raise RuntimeError('Orion request failed')
+    return result['result']
+
+def index_metadata(path:Path)->dict:
+    db=sqlite3.connect(f'file:{path}?mode=ro',uri=True)
+    try:
+        if db.execute('PRAGMA quick_check').fetchone()[0]!='ok':raise ValueError('index integrity check failed')
+        meta=dict(db.execute('SELECT key,value FROM metadata'))
+        count=db.execute('SELECT count(*) FROM notes').fetchone()[0]
+        if meta.get('format')!='orion-fts-v1' or meta.get('source_id')!='research' or not HEX.fullmatch(meta.get('manifest_sha256','')) or not meta.get('indexed_at') or int(meta['note_count'])!=count:raise ValueError('index metadata mismatch')
+        lossy=int(meta['lossy_notes']);actual=db.execute("SELECT count(*) FROM notes WHERE encoding='utf8_replacement'").fetchone()[0]
+        if lossy!=actual:raise ValueError('index encoding metadata mismatch')
+        datetime.datetime.fromisoformat(meta['indexed_at'].replace('Z','+00:00'))
+        return meta
+    finally:db.close()
+
+def import_snapshot(job_id:str, registry_hash:str, builder_hash:str)->dict:
+    if not JOB.fullmatch(job_id) or not HEX.fullmatch(registry_hash) or not HEX.fullmatch(builder_hash):raise ValueError('invalid job or pin')
+    private_dir(BASE);ROOT.mkdir(mode=0o700,exist_ok=True);private_dir(ROOT)
+    state=call('workers.status',{'job_id':job_id,'log_limit':0});p=state.get('params',{})
+    if state.get('status')!='succeeded' or state.get('job_type')!='knowledge.vault_index' or p.get('vault_id')!='research' or p.get('registry_sha256')!=registry_hash or p.get('builder_sha256')!=builder_hash:raise ValueError('job identity, status or pins do not match')
+    expected=next((x for x in state.get('artifacts',[]) if x.get('name')=='knowledge.sqlite'),None)
+    if not expected or not HEX.fullmatch(expected.get('sha256','')) or not 0<expected.get('bytes',0)<=LIMIT:raise ValueError('invalid or oversized artifact manifest')
+    response=call('workers.artifacts',{'job_id':job_id,'fetch':'knowledge.sqlite'});fetch=response.get('fetch',{})
+    data=base64.b64decode(fetch.get('base64',''),validate=True);digest=hashlib.sha256(data).hexdigest()
+    if response.get('status')!='succeeded' or fetch.get('name')!='knowledge.sqlite' or fetch.get('sha256')!=digest or expected['sha256']!=digest or expected['bytes']!=len(data):raise ValueError('artifact hash or length mismatch')
+    lock=ROOT/'.import.lock'
+    fd=os.open(lock,os.O_CREAT|os.O_RDWR|getattr(os,'O_NOFOLLOW',0),0o600)
+    with os.fdopen(fd,'r+') as guard:
+        fcntl.flock(guard,fcntl.LOCK_EX)
+        fd,tmp_name=tempfile.mkstemp(prefix='.index-',dir=ROOT);tmp=Path(tmp_name)
+        try:
+            with os.fdopen(fd,'wb') as f:f.write(data);f.flush();os.fsync(f.fileno())
+            meta=index_metadata(tmp)
+            current=ROOT/'research-current.json'
+            if current.exists():
+                info=current.lstat()
+                if not stat.S_ISREG(info.st_mode) or stat.S_ISLNK(info.st_mode) or info.st_uid!=os.getuid() or info.st_mode&0o077:raise ValueError('unsafe current manifest')
+                previous=json.loads(current.read_text())
+                old=ROOT/previous['file']
+                if previous['file']!=f"research-{previous['sha256']}.sqlite" or not HEX.fullmatch(previous['sha256']):raise ValueError('unsafe previous manifest')
+                if old.exists():
+                    old_stat=old.lstat()
+                    if not stat.S_ISREG(old_stat.st_mode) or stat.S_ISLNK(old_stat.st_mode) or old_stat.st_uid!=os.getuid() or old_stat.st_mode&0o077:raise ValueError('unsafe prior snapshot')
+                    old_meta=index_metadata(old)
+                    if datetime.datetime.fromisoformat(old_meta['indexed_at'].replace('Z','+00:00'))>datetime.datetime.fromisoformat(meta['indexed_at'].replace('Z','+00:00')):raise ValueError('refusing to replace a newer snapshot')
+            target=ROOT/f'research-{digest}.sqlite'
+            try:os.link(tmp,target)
+            except FileExistsError:
+                st=target.lstat()
+                if not stat.S_ISREG(st.st_mode) or stat.S_ISLNK(st.st_mode) or st.st_uid!=os.getuid() or st.st_mode&0o077 or hashlib.sha256(target.read_bytes()).hexdigest()!=digest:raise ValueError('existing snapshot mismatch')
+            record={'source_id':'research','file':target.name,'sha256':digest,'source_coverage':'registered_staged_markdown_and_text','transport':'authenticated_orion_worker','note_count':int(meta['note_count']),'lossy_notes':int(meta['lossy_notes']),'job_id':job_id,'registry_sha256':registry_hash,'builder_sha256':builder_hash,'indexed_at':meta['indexed_at']}
+            outfd,outname=tempfile.mkstemp(prefix='.manifest-',dir=ROOT);out=Path(outname)
+            try:
+                with os.fdopen(outfd,'w') as f:json.dump(record,f);f.flush();os.fsync(f.fileno())
+                os.replace(out,current)
+            finally:out.unlink(missing_ok=True)
+            return {'job_id':job_id,'sha256':digest,'notes':record['note_count'],'lossy_notes':record['lossy_notes'],'indexed_at':meta['indexed_at'],'imported':True}
+        finally:tmp.unlink(missing_ok=True)
+
+if __name__=='__main__':
+    p=argparse.ArgumentParser(description=__doc__);p.add_argument('--job-id',required=True);p.add_argument('--registry-sha256',required=True);p.add_argument('--builder-sha256',required=True);a=p.parse_args();print(json.dumps(import_snapshot(a.job_id,a.registry_sha256,a.builder_sha256)))
