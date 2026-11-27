@@ -18,6 +18,8 @@ const sources = [
   { id: 'agent-memory', label: 'Agent memory vault', path: join(home, '.memory', 'vault'), type: 'bridge_snapshot' },
   { id: 'research', label: 'Research vault', path: join(home, 'Documents', 'obsidian_vault', 'new_vault'), type: 'spotlight' },
 ];
+const bookRoot = join(home, 'Documents', 'Software');
+const bookDirectories = ['Trading Knowledge/books', 'Trading Knowledge/strategies', 'Bug-Bounty-Knowledge/books', 'Bug-Bounty-Knowledge/techniques'];
 
 async function snapshotSearch(source, terms, limit) {
   const root = await realpath(source.path);
@@ -64,9 +66,10 @@ async function spotlightSearch(source, terms, limit) {
 }
 
 async function orionSnapshotSearch(sourceId, terms, limit) {
-  if (!['research', 'chatgpt-archive'].includes(sourceId)) throw new Error('invalid_snapshot_source');
+  if (!['research', 'chatgpt-archive', 'book-knowledge'].includes(sourceId)) throw new Error('invalid_snapshot_source');
   const dir = join(home, 'Library', 'Application Support', 'SecondBrainBridge', 'orion-snapshots');
-  const base = sourceId === 'research' ? { id: 'orion-research', label: 'Research vault · Orion snapshot', type: 'orion_fts_snapshot' } : { id: 'orion-chatgpt-archive', label: 'ChatGPT archive · Orion snapshot', type: 'orion_fts_snapshot' };
+  const labels = { research: 'Research vault', 'chatgpt-archive': 'ChatGPT archive', 'book-knowledge': 'Book and technique notes' };
+  const base = { id: `orion-${sourceId}`, label: `${labels[sourceId]} · Orion snapshot`, type: 'orion_fts_snapshot' };
   const info = await lstat(dir);
   if (!info.isDirectory() || info.isSymbolicLink() || info.uid !== process.getuid() || (info.mode & 0o077)) throw new Error('unsafe_snapshot_directory');
   const manifestPath = join(dir, `${sourceId}-current.json`);
@@ -78,17 +81,18 @@ async function orionSnapshotSearch(sourceId, terms, limit) {
   if (!snapshotInfo.isFile() || snapshotInfo.isSymbolicLink() || snapshotInfo.uid !== process.getuid() || (snapshotInfo.mode & 0o077) || snapshotInfo.size > 8 * 1024 * 1024) throw new Error('unsafe_snapshot_file');
   const digest = createHash('sha256').update(await readFile(path)).digest('hex');
   if (digest !== manifest.sha256) throw new Error('snapshot_hash_mismatch');
-  const root = sourceId === 'research' ? await realpath(sources.find(source => source.id === 'research').path) : dir;
+  const root = sourceId === 'research' ? await realpath(sources.find(source => source.id === 'research').path) : sourceId === 'book-knowledge' ? await realpath(bookRoot) : dir;
   const found = await queryOrionSnapshot(path, sourceId, root, terms, limit);
   if (found.note_count !== manifest.note_count || found.lossy_notes !== manifest.lossy_notes) throw new Error('snapshot_coverage_mismatch');
   const results = found.results.map(result => {
-    if (sourceId === 'research') return { ...result, snapshot_source_id: base.id };
+    if (sourceId === 'research' || sourceId === 'book-knowledge') return { ...result, snapshot_source_id: base.id };
     const filename = basename(result.path), id = filename.replace(/\.md$/i, '');
     if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id) || result.archive_conversation_id !== id) throw new Error('invalid_conversation_id');
     const { path: ignoredPath, ...rest } = result;
     return { ...rest, source_id: 'chatgpt-archive', snapshot_source_id: base.id, conversation_id: id, coverage: result.archive_coverage, url: `https://chatgpt.com/c/${id}` };
   });
-  return { ...base, status: 'available', coverage: sourceId === 'research' ? 'dated_staged_markdown_and_text_snapshot' : 'partial_archive_all_recorded_visible_branches', indexed_at: found.indexed_at,
+  const coverage = { research: 'dated_staged_markdown_and_text_snapshot', 'chatgpt-archive': 'partial_archive_all_recorded_visible_branches', 'book-knowledge': 'selected_book_summaries_and_technique_notes_not_full_books' };
+  return { ...base, status: 'available', coverage: coverage[sourceId], indexed_at: found.indexed_at,
     job_id: /^wrk_[a-f0-9]{32}$/.test(manifest.job_id || '') ? manifest.job_id : null, transport: manifest.transport === 'authenticated_orion_worker' ? 'authenticated_orion_worker' : 'manual_orion_transfer',
     note_count: found.note_count, lossy_notes: found.lossy_notes, manifest_sha256: found.manifest_sha256, results };
 }
@@ -104,6 +108,8 @@ export async function searchSecondBrain(query, limit = 8, { learningRoot } = {})
   catch (error) { resolved.push({ id: 'orion-research', label: 'Research vault · Orion snapshot', type: 'orion_fts_snapshot', status: 'unavailable', reason: error.code || error.message || 'search_failed', results: [] }); }
   try { resolved.push(await orionSnapshotSearch('chatgpt-archive', terms, count)); }
   catch (error) { resolved.push({ id: 'orion-chatgpt-archive', label: 'ChatGPT archive · Orion snapshot', type: 'orion_fts_snapshot', status: 'unavailable', reason: error.code || error.message || 'search_failed', results: [] }); }
+  try { resolved.push(await orionSnapshotSearch('book-knowledge', terms, count)); }
+  catch (error) { resolved.push({ id: 'orion-book-knowledge', label: 'Book and technique notes · Orion snapshot', type: 'orion_fts_snapshot', status: 'unavailable', reason: error.code || error.message || 'search_failed', results: [] }); }
   try {
     const archive = await searchArchive(terms.join(' '), count);
     resolved.push(archive);
@@ -120,9 +126,11 @@ export async function searchSecondBrain(query, limit = 8, { learningRoot } = {})
 
 export async function getKnowledgeNote(sourceId, path) {
   const source = sources.find(item => item.id === sourceId);
-  if (!source || typeof path !== 'string' || !/\.(md|markdown|txt)$/i.test(path)) throw new Error('Invalid source or note');
-  const root = await realpath(source.path), resolved = await realpath(path), rel = relative(root, resolved);
-  if (!rel || rel === '..' || rel.startsWith('..' + sep) || (await lstat(path)).isSymbolicLink()) throw new Error('Note is outside the selected vault or is a symlink');
+  if ((!source && sourceId !== 'book-knowledge') || typeof path !== 'string' || !/\.(md|markdown|txt)$/i.test(path)) throw new Error('Invalid source or note');
+  const roots = source ? [await realpath(source.path)] : (await Promise.allSettled(bookDirectories.map(dir => realpath(join(bookRoot, dir))))).filter(r => r.status === 'fulfilled').map(r => r.value);
+  const resolved = await realpath(path);
+  const within = roots.some(root => { const rel = relative(root, resolved); return rel && rel !== '..' && !rel.startsWith('..' + sep); });
+  if (!within || (await lstat(path)).isSymbolicLink()) throw new Error('Note is outside the selected vault or is a symlink');
   const handle = await open(resolved, 'r');
   try {
     const stat = await handle.stat();

@@ -45,6 +45,7 @@ test('note reader rejects a real Markdown file outside the selected vault', asyn
   try {
     const path = join(dir, 'outside.md'); await writeFile(path, '# Outside\n');
     await assert.rejects(() => getKnowledgeNote('research', path), /outside/);
+    await assert.rejects(() => getKnowledgeNote('book-knowledge', path), /outside/);
   } finally { await rm(dir, { recursive: true, force: true }); }
 });
 

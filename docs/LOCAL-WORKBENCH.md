@@ -409,7 +409,7 @@ figures do not imply full history coverage.
 
 The operator-pinned Orion registry was expanded to include the private staged
 archive while preserving research. Registry update receipt is
-`cmd_c44339dfe9204141b18abc416f385bdc`; its current SHA-256 is
+`cmd_c44339dfe9204141b18abc416f385bdc`; its SHA-256 at that point was
 `febb8bf5145c281bbc3e096bcaa3b5f1a5c355f6af8eb05be1353a09329a9a68`.
 Production job `wrk_7ab5956c50ab4b659f7931f309e7c9ff` created the archive
 snapshot. The importer supports both `research` and `chatgpt-archive`, verifies
@@ -442,3 +442,23 @@ relationships and repository groupings remain candidates, not verified graph
 edges. One evidence-linked learning candidate was recorded. Complete book text,
 chapter provenance, repository content coverage and automated ingestion have
 not been established by this pass.
+
+### Book-summary and technique-note snapshot (2026-11-27)
+
+After the Claude discovery pass, 111 selected Markdown files were copied to a
+private Orion staging tree: 19 trading book notes, 32 trading-strategy notes,
+12 security book notes and 48 security-technique notes. These are existing
+summaries and technique notes, not full books or a complete chapter index. The
+staging archive's SHA-256 was
+`e265ad110b91ced2a7aaa0b74f0bea2d365729ba27dfcf2eabc14b3de1ec7914`;
+the recursive staging ACL check passed for 118 entries. The previous registry
+was backed up before adding `book-knowledge`; the resulting registry SHA-256 is
+`1afbe74c8efa506c1c8f4b9cbdb4388de33c5e1bba0a17b0c05dea7c29491056`.
+
+Production Orion job `wrk_acca57ec4334465e8192759d121744c1` succeeded and its
+622,592-byte SQLite artifact was verified and imported. The live workbench and
+a fresh MCP client both returned results from the 111-note snapshot; the MCP
+client also opened a current source note. Note reads for this source are
+restricted to the four selected directories. A check against a file outside
+them was rejected. The snapshot needs an explicit refresh after source changes;
+no complete-repository or full-book coverage is implied.
