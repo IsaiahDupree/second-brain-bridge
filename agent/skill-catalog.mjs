@@ -64,7 +64,8 @@ export async function catalogSkills(roots) {
           const existing = seen.get(canonical);
           if (existing) existing.aliases.push(path);
           else {
-            const skill = { ...info, path, canonical_path: canonical, root, aliases: [] };
+            const skill = { ...info, path, canonical_path: canonical, root, aliases: [],
+              availability: root.includes(`${join('.codex', 'plugins', 'cache')}/`) ? 'cached_plugin_unverified' : 'local_file_present' };
             skills.push(skill); seen.set(canonical, skill);
           }
         }

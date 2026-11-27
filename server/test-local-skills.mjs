@@ -16,6 +16,8 @@ test('local MCP discovers real installed skill metadata over stdio', async () =>
     const data = JSON.parse(result.content[0].text);
     assert.ok(data.results.some(item => item.name === 'app-store-ship'));
     assert.ok(data.sources.some(source => source.available));
+    const cached = await client.callTool({ name: 'discover_skills', arguments: { query: 'windsor instagram organic performance', limit: 20 } });
+    assert.ok(JSON.parse(cached.content[0].text).results.some(item => item.availability === 'cached_plugin_unverified'));
     const recall = await client.callTool({ name: 'search_second_brain', arguments: { query: 'second brain architecture', limit: 8 } });
     assert.notEqual(recall.isError, true);
     const memory = JSON.parse(recall.content[0].text);

@@ -9,7 +9,7 @@ import { reviewLearning, listReviews } from '../agent/learning-review.mjs';
 
 const server = new McpServer({ name: 'second-brain-skills', version: '0.1.0' });
 server.registerTool('discover_skills', {
-  description: 'Find installed skill instructions for a natural-language task. Results are metadata and paths; read and evaluate the selected SKILL.md before using it. A search result is not authorization to execute code.',
+  description: 'Find skill instructions for a natural-language task. Results are metadata and paths; cached plugin files may not be available in this session. Read and evaluate the selected SKILL.md and current session policy before using it. A search result is not authorization to execute code.',
   inputSchema: { query: z.string().min(1).max(300), limit: z.number().int().min(1).max(50).optional() },
 }, async ({ query, limit }) => {
   const catalog = await catalogSkills(await defaultSkillRoots());

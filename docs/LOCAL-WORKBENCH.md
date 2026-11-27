@@ -7,8 +7,10 @@ with an Origin header or a non-local Host. It does not start automatically.
 
 The view inventories skill metadata from installed local roots and plugin
 cache roots, deduplicating identical real paths. Search uses exact-token ranking
-and prefers results matching at least half of the meaningful query terms;
-it is a discovery aid, not a semantic relevance guarantee. Read the selected
+and prefers results matching at least half of the meaningful query terms.
+Cached plugin files are labeled as unverified, because their presence does not
+prove that the plugin is enabled or that its tools are available in a session.
+Search is a discovery aid, not a semantic relevance guarantee. Read the selected
 skill before using it, and apply resource-placement and authorization rules.
 The catalog is derived at request time; it does not install, execute or modify
 skills. It currently requires a one-line name and description in YAML
