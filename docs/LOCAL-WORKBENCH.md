@@ -236,3 +236,13 @@ API process remained alive. The configured worker jobs directory on Orion has
 running at observation. Slow retained-record I/O is a plausible recovery
 contributor, not a proven root cause. The live worker must not be restarted or
 modified solely on this evidence. Its complete queue state is still unknown.
+
+Further observation: a bounded 30-record test read all 30 successfully;
+serial access took 4.11 seconds and a following four-thread pass took 1.36
+seconds, but the latter could benefit from caching and is not a fair benchmark.
+Windows process counters sampled twice showed the original API process making
+other I/O operations (37,777 to 37,997) while its read count stayed at 480;
+the separate diagnostic process continued increasing its read count. These
+counters establish activity, not the path being accessed or a proven cause.
+The full read-only diagnostic is still live; continue observing its existing
+handle rather than starting another scan or restarting the service.
