@@ -2,7 +2,7 @@ from pathlib import Path
 import tempfile
 import unittest
 
-from private_job_routing import bind_private_root, create_private_job, job_path, recovery_records
+from private_job_routing import bind_private_root, create_private_job, job_path, recovery_contents, recovery_records
 
 
 class PrivateRoutingTest(unittest.TestCase):
@@ -55,6 +55,24 @@ class PrivateRoutingTest(unittest.TestCase):
             unsafe.mkdir(); (unsafe / 'job.json').symlink_to(shared / ('wrk_' + 'a' * 32) / 'job.json')
             with self.assertRaisesRegex(ValueError, 'link or reparse'):
                 recovery_records(shared, private)
+
+    def test_recovery_contents_preserves_all_records_in_order(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            shared, private = root / 'shared', root / 'private'
+            shared.mkdir(); private.mkdir()
+            expected = []
+            for number in range(40):
+                directory = shared / ('wrk_' + format(number, '032x'))
+                directory.mkdir()
+                record = directory / 'job.json'
+                text = '{"request_id":"' + str(number) + '"}'
+                record.write_text(text, encoding='utf-8')
+                expected.append((record, text))
+            self.assertEqual(list(recovery_contents(shared, private)), expected)
+            expected[17][0].write_bytes(b'\xff')
+            with self.assertRaisesRegex(RuntimeError, 'history is incomplete'):
+                list(recovery_contents(shared, private))
 
     def test_rejects_invalid_ids_and_dangling_symlink(self):
         with tempfile.TemporaryDirectory() as tmp:

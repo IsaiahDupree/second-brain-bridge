@@ -279,3 +279,17 @@ slow retained-history I/O as a recovery concern, but does not by itself prove
 which part of the original worker delayed its API. Do not restart solely to
 repeat that observation. The original service is recovered; the new indexing
 job and full second-brain integration are still not deployed.
+
+A later recovery candidate additionally prefetches UTF-8 job contents in
+bounded batches of 32 with four threads; the worker still applies recovered
+records serially in deterministic order. Ten component tests passed, including
+40 ordered records and invalid UTF-8 failure. The revised preparer generated a
+new hash-pinned v3 bundle without changing the live worker. On Orion, a
+read-only candidate pass parsed 6,610 actual records in 1.5 seconds after prior
+reads had warmed the store; it observed one transient running record, which
+was no longer running on a subsequent check. A separate warm comparison found
+6,610 paths in exactly the same order with both methods; old discovery took
+0.11 seconds and candidate discovery 0.45 seconds. Different prior cache states
+mean these numbers do not predict cold restart performance. A prior independent
+full read measured 931.2 seconds before this warm-cache run. The candidate
+remains undeployed; switching still needs a validated rollback and queue gate.

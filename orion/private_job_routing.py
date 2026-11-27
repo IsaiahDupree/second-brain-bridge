@@ -125,3 +125,22 @@ def recovery_records(shared_root: Path, private_root: Path | None) -> list[Path]
                     ids.add(job_id)
                     records.append(record)
     return records
+
+
+def recovery_contents(shared_root: Path, private_root: Path | None):
+    """Yield validated record paths and UTF-8 contents in deterministic order.
+
+    At most 32 paths are prefetched at once. Applying recovered records and
+    starting workers remain the caller's responsibility and stay serialized.
+    """
+    paths = recovery_records(shared_root, private_root)
+    def read(path: Path) -> str:
+        try:
+            return path.read_text(encoding='utf-8')
+        except (OSError, ValueError) as error:
+            raise RuntimeError('Worker request history is incomplete; repair the retained record before admission') from error
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        for start in range(0, len(paths), 32):
+            batch = paths[start:start + 32]
+            for path, raw in zip(batch, pool.map(read, batch)):
+                yield path, raw

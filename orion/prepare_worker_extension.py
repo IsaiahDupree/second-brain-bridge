@@ -37,8 +37,8 @@ def prepare(worker: Path, schema: Path, worker_sha: str, schema_sha: str, output
          '        self.jobs_root.mkdir(parents=True, exist_ok=True)\n        self.private_jobs_root = knowledge_worker.configured_private_root()\n        private_job_routing.bind_private_root(self.jobs_root, self.private_jobs_root)\n'),
         ('        return self.jobs_root / job_id\n',
          '        return private_job_routing.job_path(self.jobs_root, self.private_jobs_root, job_id)\n'),
-        ('        for path in sorted(self.jobs_root.glob("wrk_*/job.json")):\n',
-         '        for path in private_job_routing.recovery_records(self.jobs_root, self.private_jobs_root):\n'),
+        ('        for path in sorted(self.jobs_root.glob("wrk_*/job.json")):\n            try:\n                job = json.loads(path.read_text(encoding="utf-8"))',
+         '        for path, raw in private_job_routing.recovery_contents(self.jobs_root, self.private_jobs_root):\n            try:\n                job = json.loads(raw)'),
         ('        if profile == "gpu-exclusive":\n',
          '        if job_type == "knowledge.vault_index":\n'
          '            if self.private_jobs_root is None:\n'
