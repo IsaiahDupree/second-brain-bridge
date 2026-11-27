@@ -226,3 +226,13 @@ state remains uncertain. Reconcile the worker recovery and inspect queue/job
 state first; a 180-second read-only status request was started to observe it.
 The attempted switch helper remains an unvalidated private-stage artifact, not
 an approved deployment procedure.
+
+Follow-up on the incident: the 180-second worker-status request timed out,
+while Orion monitoring and `/api/health` continued to respond and the original
+API process remained alive. The configured worker jobs directory on Orion has
+6,614 directories. On Orion a bounded read of ten real job records took about
+1.28 seconds after a 0.28-second directory enumeration; a separate ten-record
+`Path.glob` read took 8.1 seconds. An independent full-record read was still
+running at observation. Slow retained-record I/O is a plausible recovery
+contributor, not a proven root cause. The live worker must not be restarted or
+modified solely on this evidence. Its complete queue state is still unknown.
