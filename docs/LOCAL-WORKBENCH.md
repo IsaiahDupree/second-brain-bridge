@@ -6,7 +6,8 @@ The process binds IPv4 loopback, serves GET requests only and rejects requests
 with an Origin header or a non-local Host. It does not start automatically.
 
 The view inventories skill metadata from installed local roots and plugin
-cache roots, deduplicating identical real paths. Search is exact-token ranking;
+cache roots, deduplicating identical real paths. Search uses exact-token ranking
+and prefers results matching at least half of the meaningful query terms;
 it is a discovery aid, not a semantic relevance guarantee. Read the selected
 skill before using it, and apply resource-placement and authorization rules.
 The catalog is derived at request time; it does not install, execute or modify
@@ -63,5 +64,8 @@ node --test agent/test-agent-unit.mjs
 Still required for the overall goal: accessible and fresh knowledge retrieval
 with established coverage across the two vaults under Orion placement, a traceable learning and promotion
 workflow, real per-agent end-to-end read/write receipts including ChatGPT and
-Claude, a truthful visual presentation of those receipts, and rendered UI
-verification. No GitHub Actions or cloud deployment is required or authorized.
+Claude, and a truthful visual presentation of those receipts. On 2026-11-27 an
+in-app browser check rendered the page, searched for the Second Brain Architecture
+note, opened its live contents, displayed a candidate review, and found the
+App Store skill. This is a visual check of the current slice, not proof of the
+whole system. No GitHub Actions or cloud deployment is required or authorized.

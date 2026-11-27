@@ -80,10 +80,15 @@ export async function catalogSkills(roots) {
 export function searchSkills(catalog, query, limit = 10) {
   const terms = words(query);
   if (!terms.length) return [];
-  return catalog.skills.map(skill => {
+  const scored = catalog.skills.map(skill => {
     const name = new Set(words(skill.name)), description = new Set(words(skill.description));
     const matched = terms.filter(term => name.has(term) || description.has(term));
     const score = matched.reduce((sum, term) => sum + (name.has(term) ? 3 : 0) + (description.has(term) ? 1 : 0), 0);
     return { ...skill, score, matched_terms: matched };
-  }).filter(skill => skill.score).sort((a, b) => b.matched_terms.length - a.matched_terms.length || b.score - a.score || a.name.localeCompare(b.name)).slice(0, Math.max(1, Math.min(Number(limit) || 10, 50)));
+  }).filter(skill => skill.score).sort((a, b) => b.matched_terms.length - a.matched_terms.length || b.score - a.score || a.name.localeCompare(b.name));
+  if (!scored.length) return [];
+  // Prefer matching at least half the meaningful task words, but preserve the
+  // strongest available partial results when no skill meets that threshold.
+  const minimum = Math.min(scored[0].matched_terms.length, Math.ceil(terms.length / 2));
+  return scored.filter(skill => skill.matched_terms.length >= minimum).slice(0, Math.max(1, Math.min(Number(limit) || 10, 50)));
 }

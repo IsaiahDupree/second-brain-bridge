@@ -22,6 +22,7 @@ test('catalog reports missing roots, deduplicates aliases and ranks full task ma
     assert.equal(catalog.skills.find(s => s.name === 'app-store-ship').aliases.length, 1);
     assert.equal(catalog.roots[1].available, false);
     assert.equal(searchSkills(catalog, 'please ship an app store release')[0].name, 'app-store-ship');
+    assert.equal(searchSkills(catalog, 'app store release').some(s => s.name === 'testing'), false);
     assert.deepEqual(searchSkills(catalog, 'the and to'), []);
   } finally { await rm(dir, { recursive: true, force: true }); }
 });
