@@ -36,7 +36,7 @@ def index_metadata(path:Path,source_id:str)->dict:
     finally:db.close()
 
 def import_snapshot(job_id:str, registry_hash:str, builder_hash:str, source_id:str='research')->dict:
-    if source_id not in ('research','chatgpt-archive','book-knowledge','claude-code-orion') or not JOB.fullmatch(job_id) or not HEX.fullmatch(registry_hash) or not HEX.fullmatch(builder_hash):raise ValueError('invalid source, job or pin')
+    if source_id not in ('research','chatgpt-archive','book-knowledge','claude-code-orion','claude-code-mac') or not JOB.fullmatch(job_id) or not HEX.fullmatch(registry_hash) or not HEX.fullmatch(builder_hash):raise ValueError('invalid source, job or pin')
     private_dir(BASE);ROOT.mkdir(mode=0o700,exist_ok=True);private_dir(ROOT)
     state=call('workers.status',{'job_id':job_id,'log_limit':0});p=state.get('params',{})
     if state.get('status')!='succeeded' or state.get('job_type')!='knowledge.vault_index' or p.get('vault_id')!=source_id or p.get('registry_sha256')!=registry_hash or p.get('builder_sha256')!=builder_hash:raise ValueError('job identity, status or pins do not match')
@@ -45,6 +45,16 @@ def import_snapshot(job_id:str, registry_hash:str, builder_hash:str, source_id:s
     response=call('workers.artifacts',{'job_id':job_id,'fetch':'knowledge.sqlite'});fetch=response.get('fetch',{})
     data=base64.b64decode(fetch.get('base64',''),validate=True);digest=hashlib.sha256(data).hexdigest()
     if response.get('status')!='succeeded' or fetch.get('name')!='knowledge.sqlite' or fetch.get('sha256')!=digest or expected['sha256']!=digest or expected['bytes']!=len(data):raise ValueError('artifact hash or length mismatch')
+    session_counts=None
+    if source_id=='claude-code-mac':
+        evidence=next((x for x in state.get('artifacts',[]) if x.get('name')=='claude-coverage.json'),None)
+        if not evidence or not HEX.fullmatch(evidence.get('sha256','')) or not 0<evidence.get('bytes',0)<=65536:raise ValueError('invalid Claude coverage artifact')
+        raw_fetch=call('workers.artifacts',{'job_id':job_id,'fetch':'claude-coverage.json'}).get('fetch',{})
+        raw=base64.b64decode(raw_fetch.get('base64',''),validate=True)
+        if raw_fetch.get('name')!='claude-coverage.json' or hashlib.sha256(raw).hexdigest()!=evidence['sha256'] or raw_fetch.get('sha256')!=evidence['sha256'] or len(raw)!=evidence['bytes']:raise ValueError('Claude coverage artifact mismatch')
+        coverage_report=json.loads(raw);session_counts=coverage_report.get('counts')
+        keys=('discovered','indexed','messages','skipped','skipped_links','parts','nul_replacements')
+        if coverage_report.get('source_id')!=source_id or coverage_report.get('hosted_claude_chats') is not False or not isinstance(session_counts,dict) or any(type(session_counts.get(k)) is not int or session_counts[k]<0 for k in keys) or session_counts['indexed']+session_counts['skipped']!=session_counts['discovered']:raise ValueError('Claude coverage report invalid')
     lock=ROOT/'.import.lock'
     fd=os.open(lock,os.O_CREAT|os.O_RDWR|getattr(os,'O_NOFOLLOW',0),0o600)
     with os.fdopen(fd,'r+') as guard:
@@ -53,6 +63,7 @@ def import_snapshot(job_id:str, registry_hash:str, builder_hash:str, source_id:s
         try:
             with os.fdopen(fd,'wb') as f:f.write(data);f.flush();os.fsync(f.fileno())
             meta=index_metadata(tmp,source_id)
+            if session_counts is not None and session_counts['parts']!=int(meta['note_count']):raise ValueError('Claude coverage part count mismatch')
             current=ROOT/(source_id+'-current.json')
             if current.exists():
                 info=current.lstat()
@@ -70,8 +81,9 @@ def import_snapshot(job_id:str, registry_hash:str, builder_hash:str, source_id:s
             except FileExistsError:
                 st=target.lstat()
                 if not stat.S_ISREG(st.st_mode) or stat.S_ISLNK(st.st_mode) or st.st_uid!=os.getuid() or st.st_mode&0o077 or hashlib.sha256(target.read_bytes()).hexdigest()!=digest:raise ValueError('existing snapshot mismatch')
-            coverage={'research':'registered_staged_markdown_and_text','chatgpt-archive':'partial_archive_visible_messages_all_branches','book-knowledge':'selected_book_and_technique_markdown_summaries','claude-code-orion':'orion_local_claude_code_text_only_not_hosted_chats'}
+            coverage={'research':'registered_staged_markdown_and_text','chatgpt-archive':'partial_archive_visible_messages_all_branches','book-knowledge':'selected_book_and_technique_markdown_summaries','claude-code-orion':'orion_local_claude_code_text_only_not_hosted_chats','claude-code-mac':'mac_regular_sessions_only_linked_sessions_and_hosted_chats_excluded'}
             record={'source_id':source_id,'file':target.name,'sha256':digest,'source_coverage':coverage[source_id],'transport':'authenticated_orion_worker','note_count':int(meta['note_count']),'lossy_notes':int(meta['lossy_notes']),'job_id':job_id,'registry_sha256':registry_hash,'builder_sha256':builder_hash,'indexed_at':meta['indexed_at']}
+            if session_counts is not None:record['session_counts']=session_counts
             outfd,outname=tempfile.mkstemp(prefix='.manifest-',dir=ROOT);out=Path(outname)
             try:
                 with os.fdopen(outfd,'w') as f:json.dump(record,f);f.flush();os.fsync(f.fileno())
@@ -81,4 +93,4 @@ def import_snapshot(job_id:str, registry_hash:str, builder_hash:str, source_id:s
         finally:tmp.unlink(missing_ok=True)
 
 if __name__=='__main__':
-    p=argparse.ArgumentParser(description=__doc__);p.add_argument('--source',choices=('research','chatgpt-archive','book-knowledge','claude-code-orion'),default='research');p.add_argument('--job-id',required=True);p.add_argument('--registry-sha256',required=True);p.add_argument('--builder-sha256',required=True);a=p.parse_args();print(json.dumps(import_snapshot(a.job_id,a.registry_sha256,a.builder_sha256,a.source)))
+    p=argparse.ArgumentParser(description=__doc__);p.add_argument('--source',choices=('research','chatgpt-archive','book-knowledge','claude-code-orion','claude-code-mac'),default='research');p.add_argument('--job-id',required=True);p.add_argument('--registry-sha256',required=True);p.add_argument('--builder-sha256',required=True);a=p.parse_args();print(json.dumps(import_snapshot(a.job_id,a.registry_sha256,a.builder_sha256,a.source)))

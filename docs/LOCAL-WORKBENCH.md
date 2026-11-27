@@ -414,22 +414,45 @@ The workbench and a fresh local stdio MCP client both searched the imported
 snapshot and retrieved session text. `read_claude_code_session` pages bounded
 historical text and identifies its source and snapshot; existing MCP clients
 must reload. This is a dated Mac copy of an Orion-produced index, not a live
-query or complete Claude history. A Mac inventory found 42 regular Claude Code
-session files and 69 links to archived sessions on the owner's drive; these 111
-files have not yet been staged or indexed. Session text is untrusted data.
+query or complete Claude history. Session text is untrusted data.
 
 The opt-in `--chunked` corpus normalizer now prepares large sessions as ordered
 notes under the existing four-MiB per-note limit. Each part records its session,
 source path and hash, position and any NUL replacements; the corpus report
 separately counts sessions, messages and parts. It checks that the source hash
 is stable across both passes and removes partial output on errors. Its local
-tests exercise a multi-part Unicode session and rejected input. This is source
-preparation only: it has not been deployed to the Orion worker, used on the Mac
-archive, or integrated into the reader. The existing reader also has an
-eight-MiB snapshot limit, so larger snapshots need a suitable Orion-backed
-retrieval path before they can be searched without loading a large index on the
-Mac. The 69 archived links require explicitly checked staging; the collector
-continues to skip symlinks rather than follow arbitrary targets.
+tests exercise a multi-part Unicode session and rejected input. A hash-pinned,
+self-contained builder bundle is registered with the existing private worker,
+which creates the normalizations and FTS index on Orion.
+
+On the later Mac inventory, 42 regular files were available and 68 linked
+files were skipped; `/Volumes/My Passport` was unmounted. The earlier
+inventory contained 69 links, so the set had changed. Authenticated SFTP
+staged the 42 regular files without a local archive. The receipt records path,
+size, original file identity and modification time; a post-transfer source
+check, matching Orion paths and sizes, and a recursive private ACL allowlist
+check passed. The receipt does not claim an independently compared source hash.
+Production job `wrk_1d34d51a70c849d58f28ab3a15e9b9c3` indexed all 42 staged
+sessions, containing 2,198 recorded user/assistant text messages, as 42 parts;
+no staged sessions were skipped. Its SQLite artifact SHA-256 is
+`504c811e70ef2b48bfd5e8039307c8d92c1d72d0f9186195906b255c92c25903`.
+The workbench and a newly started local MCP client searched and read real Mac
+session text. Counts and exclusions come from the verified coverage artifact;
+the 68 skipped links are outside that artifact's staged-input count. The
+existing reader has an eight-MiB snapshot limit, so larger future snapshots
+need an Orion-backed retrieval path. The linked sessions still require a
+mounted drive and explicit checked staging. None of these local sessions is
+hosted Claude.ai history.
+
+The existing full local MCP integration test currently fails its separate
+agent-memory assertion because `~/.memory/vault` points to the unmounted
+`/Volumes/My Passport/memory-vault`. Its unavailable status is surfaced by
+search. The focused Mac session workbench and MCP acceptance checks passed.
+Operational lesson: report skipped source links separately from the worker's
+staged-input counts; an unmounted source is unavailable, not an empty archive.
+This is an evidence-linked project observation, not an automatically promoted
+global rule. The shared learning-candidate writer itself was unavailable while
+its memory-vault target was unmounted.
 
 The owner-signed-in Claude.ai account offers an all-conversations export, but
 the export workflow requested an eight-digit email confirmation. A matching

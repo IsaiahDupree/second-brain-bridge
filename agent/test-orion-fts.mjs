@@ -62,3 +62,21 @@ test('Claude Code snapshots retain provenance and paginate real session text', a
     await assert.rejects(() => readClaudeCodeSnapshot(output,id,-1,10),/Invalid/);
   } finally { await rm(dir,{recursive:true,force:true}); }
 });
+
+test('Mac Claude Code sessions expose ordered parts with verified metadata', async () => {
+  const dir=await mkdtemp(join(tmpdir(),'mac-claude-fts-'));
+  try {
+    const vault=join(dir,'vault'),output=join(dir,'index.sqlite');await mkdir(vault);
+    const session='0123456789abcdef01234567';
+    const metadata={machine:'mac',source_type:'claude_code_jsonl',source_sha256:'a'.repeat(64),source_relative_path:'project/session.jsonl',coverage:'text_blocks_only_all_recorded_branches',session_id:session,parts:2};
+    for(const part of [1,2]) await writeFile(join(vault,`mac-${session}-part-${String(part).padStart(5,'0')}.md`),`# Session part ${part}\n\nMetadata: \`${JSON.stringify({...metadata,part})}\`\n\n${part===1?'turbine':'assembly'}\n`);
+    await promisify(execFile)('python3',[fileURLToPath(new URL('../orion/build_index.py',import.meta.url)),'--source',vault,'--output',output,'--source-id','claude-code-mac']);
+    const search=await queryOrionSnapshot(output,'claude-code-mac',vault,['turbine']);
+    assert.equal(search.results[0].session_part,1);assert.equal(search.results[0].session_parts,2);
+    const first=await readClaudeCodeSnapshot(output,`mac-${session}-part-00001`,0,10000,'claude-code-mac');
+    assert.equal(first.next_part,`mac-${session}-part-00002`);
+    const second=await readClaudeCodeSnapshot(output,first.next_part,0,10000,'claude-code-mac');
+    assert.match(second.body,/assembly/);assert.equal(second.next_part,null);
+    await assert.rejects(()=>readClaudeCodeSnapshot(output,`mac-${session}-part-00001`,0,10,'claude-code-orion'),/Invalid/);
+  } finally {await rm(dir,{recursive:true,force:true});}
+});
