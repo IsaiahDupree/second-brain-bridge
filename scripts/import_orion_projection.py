@@ -29,7 +29,8 @@ def fetch(job_id, state, name):
 
 def import_projection(job_id:str, registry_hash:str, builder_hash:str, name:str)->dict:
     allowed={'Obsidian-20261127-conversations-v1':('obsidian-conversations','obsidian-projection.tar'),
-             'Obsidian-20261127-memory-v1':('obsidian-memory','obsidian-memory-projection.tar.gz')}
+             'Obsidian-20261127-memory-v1':('obsidian-memory','obsidian-memory-projection.tar.gz'),
+             'Obsidian-20261127-full-v1':('obsidian-full','obsidian-full-projection.tar.gz')}
     if not JOB.fullmatch(job_id) or not HEX.fullmatch(registry_hash) or not HEX.fullmatch(builder_hash) or name not in allowed:
         raise ValueError('invalid job, pins or destination')
     source_id,artifact=allowed[name]
@@ -56,9 +57,9 @@ def import_projection(job_id:str, registry_hash:str, builder_hash:str, name:str)
         shutil.copyfile(source,plugin/filename)
     (obsidian/'community-plugins.json').write_text(json.dumps(['second-brain-node-status']))
     graph={'showTags':False,'showAttachments':False,'hideUnresolved':False,'showOrphans':True,'scale':0.14}
-    if source_id=='obsidian-memory':graph.update({'search':'-path:"Second Brain Projection/Memory Snapshot"','hideUnresolved':True})
+    if source_id in ('obsidian-memory','obsidian-full'):graph.update({'search':'-path:"Second Brain Projection/Memory Snapshot"','hideUnresolved':True})
     (obsidian/'graph.json').write_text(json.dumps(graph))
-    return {'vault':str(target),'archive_sha256':digest,'files':result['notes'],'counts':coverage['projection']['counts'],'job_id':job_id}
+    return {'vault':str(target),'archive_sha256':digest,'files':result['notes'],'counts':coverage['projection']['counts'],'conversation_counts':coverage.get('conversation_counts'),'job_id':job_id}
 
 
 if __name__=='__main__':

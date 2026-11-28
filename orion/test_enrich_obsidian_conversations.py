@@ -12,6 +12,7 @@ import unittest
 from build_index import build as build_index
 from enrich_obsidian_conversations import build
 from prepare_conversation_projection_builder import prepare
+from prepare_full_projection_builder import prepare as prepare_full
 
 
 class ConversationProjectionTests(unittest.TestCase):
@@ -60,6 +61,28 @@ class ConversationProjectionTests(unittest.TestCase):
                 self.assertGreater(db.execute('SELECT count(*) FROM notes_fts WHERE notes_fts MATCH ?',('architecture',)).fetchone()[0],0)
             self.assertTrue((jobout/'obsidian-projection.tar').is_file())
             self.assertEqual(json.loads((jobout/'projection-coverage.json').read_text())['projection']['counts']['claude_mac_sessions'],1)
+            memory=root/'memory.sqlite'
+            db=sqlite3.connect(memory)
+            db.executescript('CREATE TABLE metadata(key TEXT PRIMARY KEY,value TEXT);CREATE TABLE notes(rel TEXT PRIMARY KEY,title TEXT,text TEXT);')
+            db.execute('INSERT INTO metadata VALUES (?,?)',('indexed_at','2026-11-23T00:04:01.239Z'))
+            db.execute('INSERT INTO notes VALUES (?,?,?)',('memory/Origin.md','Origin','[[Target]] private-memory-body'))
+            db.execute('INSERT INTO notes VALUES (?,?,?)',('memory/Target.md','Target','reference'))
+            db.commit();db.close()
+            (staged/'memory.sqlite').write_bytes(memory.read_bytes())
+            fullpins={**hashes,'memory':hashlib.sha256(memory.read_bytes()).hexdigest()}
+            fullbundle=root/'full.pyz';fullprepared=prepare_full(fullbundle,fullpins)
+            self.assertEqual(fullprepared['sha256'],prepare_full(root/'full-copy.pyz',fullpins)['sha256'])
+            fulljob=root/'full-job';fulljob.mkdir();fullout=fulljob/'out';fullout.mkdir()
+            subprocess.run([sys.executable,str(fullbundle),'--source',str(staged),'--output',str(fullout/'knowledge.sqlite'),'--source-id','obsidian-full'],check=True,capture_output=True)
+            coverage=json.loads((fullout/'projection-coverage.json').read_text())
+            self.assertEqual(coverage['conversation_counts']['claude_mac_sessions'],1)
+            self.assertEqual(coverage['projection']['counts']['memory_nodes'],2)
+            with tarfile.open(fullout/'obsidian-full-projection.tar.gz','r:gz') as archive:
+                fulltext='\n'.join(archive.extractfile(item).read().decode() for item in archive)
+            self.assertNotIn('private-body-sentinel',fulltext)
+            self.assertNotIn('private-memory-body',fulltext)
+            self.assertIn('/?session=mac-'+sid+'-part-00001',fulltext)
+            self.assertIn('/?memory=memory%2FOrigin.md',fulltext)
             with self.assertRaisesRegex(ValueError,'hash mismatch'):
                 build(base,chatdb,macdb,oriondb,root/'bad.tar',{**hashes,'base':'0'*64})
 

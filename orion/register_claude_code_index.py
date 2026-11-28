@@ -17,7 +17,7 @@ def sha(path):
 
 
 def register(registry: Path, source: Path, builder: Path, old_hash: str, builder_hash: str, receipt: Path, source_id: str = 'claude-code-mac') -> dict:
-    if source_id not in ('claude-code-mac','obsidian-conversations','obsidian-memory'):
+    if source_id not in ('claude-code-mac','obsidian-conversations','obsidian-memory','obsidian-full'):
         raise ValueError('unsupported source id')
     if any(not path.is_absolute() or path.resolve(strict=True) != path or path.is_symlink() for path in (registry, source, builder)):
         raise ValueError('registered paths must be absolute and free of links')
@@ -69,6 +69,6 @@ if __name__ == '__main__':
         parser.add_argument('--' + arg, type=Path, required=True)
     parser.add_argument('--old-hash', required=True)
     parser.add_argument('--builder-hash', required=True)
-    parser.add_argument('--source-id', choices=('claude-code-mac','obsidian-conversations','obsidian-memory'), default='claude-code-mac')
+    parser.add_argument('--source-id', choices=('claude-code-mac','obsidian-conversations','obsidian-memory','obsidian-full'), default='claude-code-mac')
     a = parser.parse_args()
     print(json.dumps(register(a.registry, a.source, a.builder, a.old_hash, a.builder_hash, a.receipt, a.source_id)))

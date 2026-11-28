@@ -708,3 +708,39 @@ These are dated Claude Code session snapshots, not hosted Claude.ai history.
 The current Obsidian projection predates this expanded index and has not yet
 been rebuilt to reflect the added sessions. Larger corpora still need a true
 Orion-backed query service rather than unlimited snapshot copies to the Mac.
+
+### Expanded conversation and memory graph (2026-11-27)
+
+The five-source `obsidian-full` builder combines the research projection,
+partial ChatGPT index, expanded Mac Claude Code index, Orion Claude Code index,
+and dated memory snapshot in one Orion worker job. Input files were copied to a
+private staging directory, checked against individual SHA-256 pins before and
+after copying, and passed the recursive ACL check. Job
+`wrk_853bd3ee0f6b486698f71a49034ef4b0` produced a verified gzip artifact with
+SHA-256 `b3ed757398dfcfe28363386c3a02f1db428b5d9806e156d8c7b0cf6bc01d4b6b`.
+
+The private Obsidian vault `Obsidian-20261127-full-v1` contains 4,026 Markdown
+notes (4,028 extracted Markdown/text files): 345 ChatGPT archive conversation
+nodes, 110 Mac Claude Code session nodes, four Orion Claude Code session nodes,
+and 3,108 memory snapshot nodes among the notes and hubs. The 23 project hubs
+represent recorded folder membership. The 39 exact-name mention links and
+4,857 unique memory wikilink edges remain syntactic evidence, not validated
+semantic connections. Another 10,770 memory reference occurrences were
+unresolved and 21 were ambiguous. The global graph retains the default filter
+that excludes the memory layer; no CPU benchmark is claimed. The projection
+remains dated and incomplete for hosted conversations and other sources.
+
+The graph import verified its job identity, pins, archive hash, extracted
+manifest and file count. A graph note corresponding to a previously linked
+archive session was checked against the workbench API and returned its correct
+recorded session body. The new vault was opened in Obsidian and the app reported indexing complete.
+Focus moved to another application before the graph could be opened and captured,
+so a screenshot of this updated graph remains unverified; the previously captured
+graph is from the earlier vault.
+
+The original registration call modified the registry but returned an error
+before its receipt was present. Independent reconciliation verified the old
+backup hash, all seven prior entries unchanged, exactly one added entry with
+the intended source and builder pins, and the new registry hash; a separate
+receipt records this reconciliation. A separate isolated registration
+fixture then succeeded, but does not explain the original failure.
