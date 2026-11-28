@@ -734,9 +734,11 @@ The graph import verified its job identity, pins, archive hash, extracted
 manifest and file count. A graph note corresponding to a previously linked
 archive session was checked against the workbench API and returned its correct
 recorded session body. The new vault was opened in Obsidian and the app reported indexing complete.
-Focus moved to another application before the graph could be opened and captured,
-so a screenshot of this updated graph remains unverified; the previously captured
-graph is from the earlier vault.
+A later JetKVM observation opened the actual filtered graph and the locally
+installed Second Brain Node Status panel, which reported 4,026 matching Markdown
+notes. A fresh physical screenshot of that view is retained as
+`obsidian-full-graph-status-20261127-v1.png` in the private captures directory.
+The visible graph is filtered; its displayed vertices are not the vault count.
 
 The original registration call modified the registry but returned an error
 before its receipt was present. Independent reconciliation verified the old
