@@ -15,11 +15,13 @@ import { memorySnapshotStatus, readMemorySnapshotNote } from './memory-snapshot.
 import { startLearningSync } from './auto-learning-sync.mjs';
 import { saveArchiveLearning, checkArchiveLearningSource } from './archive-learning-review.mjs';
 import { startEvidenceReplication } from './auto-evidence-replica.mjs';
+import { startOutboxReplication } from './auto-outbox-replica.mjs';
 import { verifyEvidenceReplica, restoreEvidenceReplica, repairEvidenceReplica } from './evidence-replica.mjs';
 
 const home = homedir();
 let learningSync = null;
 let evidenceReplication = null;
+let outboxReplication = null;
 const ui = readFileSync(join(dirname(fileURLToPath(import.meta.url)), 'workbench.html'));
 const vaults = [
   { id: 'agent-memory', label: 'Agent memory vault', path: join(home, '.memory', 'vault') },
@@ -87,6 +89,7 @@ export function createWorkbench({ learningRoot, evidenceRoot } = {}) {
           if(url.pathname==='/api/evidence-replication-sync'&&!evidenceReplication)throw new Error('Replication scheduler unavailable');
           const result = url.pathname === '/api/learnings' ? await recordSharedLearning(input, {learningRoot}) : url.pathname === '/api/learning-reviews' ? await reviewSharedLearning(input, {learningRoot}) : url.pathname === '/api/chatgpt-learning-candidate' ? await saveArchiveLearning(input,{learningOptions:{learningRoot},evidenceRoot}) : url.pathname === '/api/evidence-replication-sync' ? await evidenceReplication?.trigger() : url.pathname === '/api/evidence-replica-restore' ? await restoreEvidenceReplica(input.candidate_id,{learningRoot}) : url.pathname === '/api/evidence-replica-repair' ? await repairEvidenceReplica(input.candidate_id,{learningRoot}) : await syncLearningOutbox({learningRoot});
           if(url.pathname==='/api/chatgpt-learning-candidate'&&!learningRoot&&!evidenceRoot)void evidenceReplication?.trigger();
+          if(['/api/learnings','/api/learning-reviews','/api/chatgpt-learning-candidate'].includes(url.pathname)&&!learningRoot&&!evidenceRoot)void outboxReplication?.trigger();
           res.writeHead(200, { ...headers, 'Content-Type': 'application/json' }); return res.end(JSON.stringify(result));
         } catch { res.writeHead(400, { ...headers, 'Content-Type': 'application/json' }); return res.end(JSON.stringify({ error: 'Invalid record or evidence; check the required fields and local file paths.' })); }
       }
@@ -95,6 +98,7 @@ export function createWorkbench({ learningRoot, evidenceRoot } = {}) {
       if (url.pathname === '/api/health') { res.writeHead(200, { ...headers, 'Content-Type': 'application/json' }); return res.end(JSON.stringify({ ok: true, service: 'second-brain-workbench' })); }
       if (url.pathname === '/api/learning-sync-status') { res.writeHead(200, { ...headers, 'Content-Type': 'application/json' }); return res.end(JSON.stringify(learningSync?.status() || {enabled:false})); }
       if (url.pathname === '/api/evidence-replication-status') { res.writeHead(200, { ...headers, 'Content-Type': 'application/json' }); return res.end(JSON.stringify(evidenceReplication?.status() || {enabled:false})); }
+      if (url.pathname === '/api/outbox-replication-status') { res.writeHead(200, { ...headers, 'Content-Type': 'application/json' }); return res.end(JSON.stringify(outboxReplication?.status() || {enabled:false})); }
       if (url.pathname === '/api/status') { const data = await snapshot(); res.writeHead(200, { ...headers, 'Content-Type': 'application/json' }); return res.end(JSON.stringify(data)); }
       if (url.pathname === '/api/learnings') { const data = await listSharedLearnings({learningRoot}, 20); res.writeHead(200, { ...headers, 'Content-Type': 'application/json' }); return res.end(JSON.stringify(data)); }
       if (url.pathname === '/api/learning-reviews') { const id = url.searchParams.get('id') || ''; if (!/^[a-f0-9]{24}$/.test(id)) { res.writeHead(400, headers); return res.end('Invalid id'); } const reviews = await listSharedReviews(id, {learningRoot}); res.writeHead(200, { ...headers, 'Content-Type': 'application/json' }); return res.end(JSON.stringify({ reviews })); }
@@ -123,6 +127,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   createWorkbench().listen(port, '127.0.0.1', () => {
     learningSync=startLearningSync();
     evidenceReplication=startEvidenceReplication();
+    outboxReplication=startOutboxReplication();
     console.log(`Second Brain Workbench: http://127.0.0.1:${port}`);
   });
 }

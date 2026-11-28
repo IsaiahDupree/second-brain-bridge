@@ -909,16 +909,43 @@ invalid requests and tampering. The code and UI do not claim that a hash match
 proves a source claim. The helper pins one Orion release's ACL-checker path;
 if that release disappears, replication fails closed until an inspected rebind.
 
-Only source-identity receipts are replicated by this mechanism. It does not
-back up the full conversation, the candidate record, the Mac outbox or all
-second-brain data. The removable memory drive remains unavailable, so the
-actual candidate records saved while offline remain pending its return. This
-entry supersedes the earlier note that these receipts existed only on the Mac.
-On-screen button interactions remain unverified.
+### Orion backup of pending learning records (2026-11-27)
 
-Some parallel tests and one later sequential test exceeded ChatArchive's
-four-second request timeout while other activity was present; the archive uses
-a single-request HTTP server. The checks passed on retry with single-process
-test concurrency. A short, timestamped per-process cache now coalesces
-duplicate archive status requests; it does not remove head-of-line blocking,
-turn the archive into a concurrent server, or establish full-history coverage.
+The private Mac outbox's candidate records and review records now have a
+separate append-only backup at `SecondBrainOrion/private/learning-outbox-backup`
+on Orion. Unlike the source-identity receipts, these backup files contain the
+actual candidate and review text. They travel over authenticated SSH, are
+checked against the private Windows ACL allowlist, and are addressed by record
+ID and SHA-256. The helper and ACL-checker code are hash-pinned. Existing
+different files are never overwritten; restore validates the retrieved record
+in an isolated temporary directory before publishing it to the Mac outbox.
+Review restore requires its candidate to be present first. The backup is
+private by the checked ACL, not claimed to be independently encrypted.
+
+The workbench retries pending copies on startup, every five minutes while it is
+running, and after workbench candidate/review writes. Local acknowledgements
+record earlier successful copies and do not prove current Orion availability;
+the explicit verification tool checks Orion again. A newly started local MCP
+client can list, verify, copy, and restore individual backups. Existing MCP
+clients must reload to discover these tools.
+
+In a live acceptance check, 16 candidate/review records were present on Orion.
+A candidate created through the workbench was copied by the running retry loop.
+A real candidate and its review were separately restored into an isolated Mac
+directory and compared byte for byte with the originals. A fresh MCP connection
+listed and verified a copy and confirmed that restoring over an identical
+existing candidate preserved it. Unit tests cover remote helper integrity,
+no-overwrite, invalid keys and tampering; the existing workbench/MCP suite also
+passed. The real removable-memory drive is still unavailable, so synchronization
+to that drive remains unverified. This backs up only the shared-learning outbox
+and reviews, not all vault notes, full conversations, or arbitrary evidence
+files; source-identity receipts use the separate backup described above.
+
+On-screen backup interactions remain unverified. Candidate records saved while
+the drive is offline remain pending synchronization to that drive.
+
+Before the concurrency change documented above, some parallel tests and one
+sequential test exceeded ChatArchive's four-second request timeout. A short,
+timestamped per-process cache coalesces duplicate archive status requests. The
+later four-reader change reduces connection blocking but does not establish a
+latency guarantee or full-history coverage.

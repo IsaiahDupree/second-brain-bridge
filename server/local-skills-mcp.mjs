@@ -8,6 +8,7 @@ import { searchSecondBrain, getKnowledgeNote, getClaudeCodeSession } from '../ag
 import { readArchiveConversation, searchArchiveLearnings, getArchiveLearning } from '../agent/chat-archive.mjs';
 import { saveArchiveLearning, checkArchiveLearningSource } from '../agent/archive-learning-review.mjs';
 import { replicatePendingEvidence, verifyEvidenceReplica, restoreEvidenceReplica, repairEvidenceReplica } from '../agent/evidence-replica.mjs';
+import {replicateOutbox, listOutboxReplicas, verifyOutboxReplica, restoreOutboxReplica} from '../agent/outbox-replica.mjs';
 import { readMemorySnapshotNote } from '../agent/memory-snapshot.mjs';
 
 const server = new McpServer({ name: 'second-brain-skills', version: '0.1.0' });
@@ -82,6 +83,20 @@ server.registerTool('replicate_pending_learning_evidence', {
   description:'Replicate up to 20 pending, source-identity-only learning receipts to the private Orion store, checking hashes and access controls. It does not copy conversation text.',
   inputSchema:{limit:z.number().int().min(1).max(20).optional()},
 },async ({limit})=>({content:[{type:'text',text:JSON.stringify(await replicatePendingEvidence(limit))}]}));
+const outboxBackupKey=z.string().regex(/^(candidate|review)-[a-f0-9]{24}-[a-f0-9]{64}$/);
+server.registerTool('backup_learning_outbox', {
+  description:'Copy up to 20 validated learning candidates and reviews from the private Mac outbox to private Orion storage. These records include their learning text; a backup is not a verified fact.',
+  inputSchema:{limit:z.number().int().min(1).max(20).optional()},
+},async ({limit})=>({content:[{type:'text',text:JSON.stringify(await replicateOutbox(limit))}]}));
+server.registerTool('list_learning_outbox_backups', {
+  description:'List candidate and review backup identifiers on Orion. Listing alone does not verify the contents.',inputSchema:{},
+},async()=>({content:[{type:'text',text:JSON.stringify({keys:await listOutboxReplicas()})}]}));
+server.registerTool('verify_learning_outbox_backup', {
+  description:'Check the integrity of one private Orion learning-outbox backup; this does not establish the truth of its content.',inputSchema:{key:outboxBackupKey},
+},async ({key})=>({content:[{type:'text',text:JSON.stringify(await verifyOutboxReplica(key))}]}));
+server.registerTool('restore_learning_outbox_backup', {
+  description:'Restore one verified candidate or review to the private Mac learning outbox without overwriting existing records. Restore a review after its candidate.',inputSchema:{key:outboxBackupKey},
+},async ({key})=>({content:[{type:'text',text:JSON.stringify(await restoreOutboxReplica(key))}]}));
 server.registerTool('verify_learning_evidence_replica', {
   description:'Recheck that a saved archive candidate has an intact source receipt on Orion. This verifies the receipt, not the factual claim.',inputSchema:{candidate_id:z.string().regex(/^[a-f0-9]{24}$/)},
 },async ({candidate_id})=>({content:[{type:'text',text:JSON.stringify(await verifyEvidenceReplica(candidate_id))}]}));
