@@ -51,7 +51,7 @@ export async function queryOrionSnapshot(path, sourceId, root, terms, limit = 8)
 export async function readClaudeCodeSnapshot(path, noteId, offset = 0, limit = 10000, sourceId = 'claude-code-orion') {
   if (!((sourceId === 'claude-code-orion' && /^orion-[a-f0-9]{24}$/.test(noteId)) || (sourceId === 'claude-code-mac' && /^mac-[a-f0-9]{24}-part-\d{5}$/.test(noteId))) || !Number.isSafeInteger(offset) || offset < 0 || offset > 4*1024*1024 || !Number.isSafeInteger(limit) || limit < 1 || limit > 12000) throw new Error('Invalid session page');
   const stat = await lstat(path);
-  if (!stat.isFile() || stat.isSymbolicLink() || stat.size > 8*1024*1024) throw new Error('Unsafe snapshot');
+  if (!stat.isFile() || stat.isSymbolicLink() || stat.size > 64*1024*1024) throw new Error('Unsafe snapshot');
   const { DatabaseSync } = await import('node:sqlite');
   const db = new DatabaseSync(path, { readOnly: true });
   try {

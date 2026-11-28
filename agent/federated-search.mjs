@@ -54,7 +54,7 @@ async function verifiedOrionSnapshot(sourceId) {
   const manifest = JSON.parse(await readFile(manifestPath, 'utf8'));
   if (manifest.source_id !== sourceId || !/^[a-f0-9]{64}$/.test(manifest.sha256 || '') || manifest.file !== `${sourceId}-${manifest.sha256}.sqlite`) throw new Error('snapshot_manifest_invalid');
   const path = join(dir, manifest.file), snapshotInfo = await lstat(path);
-  if (!snapshotInfo.isFile() || snapshotInfo.isSymbolicLink() || snapshotInfo.uid !== process.getuid() || (snapshotInfo.mode & 0o077) || snapshotInfo.size > 8 * 1024 * 1024) throw new Error('unsafe_snapshot_file');
+  if (!snapshotInfo.isFile() || snapshotInfo.isSymbolicLink() || snapshotInfo.uid !== process.getuid() || (snapshotInfo.mode & 0o077) || snapshotInfo.size > 64 * 1024 * 1024) throw new Error('unsafe_snapshot_file');
   const digest = createHash('sha256').update(await readFile(path)).digest('hex');
   if (digest !== manifest.sha256) throw new Error('snapshot_hash_mismatch');
   return {path,manifest,dir};
@@ -80,9 +80,9 @@ async function orionSnapshotSearch(sourceId, terms, limit) {
     const { path: ignoredPath, ...rest } = result;
     return { ...rest, source_id: 'chatgpt-archive', snapshot_source_id: base.id, conversation_id: id, coverage: result.archive_coverage, url: `https://chatgpt.com/c/${id}` };
   });
-  const coverage = { research: 'dated_staged_markdown_and_text_snapshot', 'chatgpt-archive': 'partial_archive_all_recorded_visible_branches', 'book-knowledge': 'selected_book_summaries_and_technique_notes_not_full_books', 'claude-code-orion': 'orion_local_claude_code_text_only_not_hosted_chats', 'claude-code-mac': 'mac_regular_sessions_only_linked_sessions_and_hosted_chats_excluded' };
+  const coverage = { research: 'dated_staged_markdown_and_text_snapshot', 'chatgpt-archive': 'partial_archive_all_recorded_visible_branches', 'book-knowledge': 'selected_book_summaries_and_technique_notes_not_full_books', 'claude-code-orion': 'orion_local_claude_code_text_only_not_hosted_chats', 'claude-code-mac': 'mac_staged_sessions_only_not_hosted_chats' };
   return { ...base, status: 'available', coverage: coverage[sourceId], indexed_at: found.indexed_at,
-    job_id: /^wrk_[a-f0-9]{32}$/.test(manifest.job_id || '') ? manifest.job_id : null, transport: manifest.transport === 'authenticated_orion_worker' ? 'authenticated_orion_worker' : 'manual_orion_transfer',
+    job_id: /^wrk_[a-f0-9]{32}$/.test(manifest.job_id || '') ? manifest.job_id : null, transport: ['authenticated_orion_worker','authenticated_orion_sftp'].includes(manifest.transport) ? manifest.transport : 'manual_orion_transfer',
     note_count: found.note_count, lossy_notes: found.lossy_notes, ...(sourceId === 'claude-code-mac' && manifest.session_counts ? {session_counts:manifest.session_counts} : {}), manifest_sha256: found.manifest_sha256, results };
 }
 
@@ -121,7 +121,7 @@ export async function getClaudeCodeSession(id, offset = 0, limit = 10000) {
   const sourceId = /^mac-/.test(id) ? 'claude-code-mac' : 'claude-code-orion';
   const {path,manifest} = await verifiedOrionSnapshot(sourceId);
   const result = await readClaudeCodeSnapshot(path,id,offset,limit,sourceId);
-  return {...result, job_id:manifest.job_id, snapshot_artifact_sha256:manifest.sha256, coverage:sourceId === 'claude-code-mac' ? 'mac_regular_sessions_only_linked_sessions_and_hosted_chats_excluded' : 'orion_local_claude_code_text_only_not_hosted_chats'};
+  return {...result, job_id:manifest.job_id, snapshot_artifact_sha256:manifest.sha256, coverage:sourceId === 'claude-code-mac' ? 'mac_staged_sessions_only_not_hosted_chats' : 'orion_local_claude_code_text_only_not_hosted_chats'};
 }
 
 export async function getKnowledgeNote(sourceId, path) {

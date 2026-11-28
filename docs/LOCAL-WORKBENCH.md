@@ -685,3 +685,26 @@ five sessions from the second archive root and was not registered. Indexing the
 110-file copy, integrating retrieval for any artifact over eight MiB, and
 refreshing the Obsidian conversation graph remain outstanding. These session
 files are Claude Code history, not hosted Claude.ai conversation history.
+
+### Expanded Claude Code index and private import (2026-11-27)
+
+With the worker idle and queue empty, the `claude-code-mac` registry entry was
+rebound to the 110-file checked staging copy. The operation checked the prior
+registry hash and exact previous source, preserved every other field and entry,
+and saved a backup and receipt. Worker job
+`wrk_193ec4fcf0224bf1a6c554cc2b6178b5` indexed all 110 staged sessions and
+6,490 recorded user/assistant text messages; no staged sessions were skipped.
+The private index artifact is 12,042,240 bytes with SHA-256
+`908f920987ccf3b1b27f2d3f027fdf7f9f0708d3d79a199d401f877aabc9da6d`.
+
+For artifacts above the worker API's eight-MiB inline limit, the importer now
+uses authenticated SFTP from the fixed private job output path. It checks the
+successful job and its registry/builder pins, caps transfer size at 64 MiB,
+verifies owner-only temporary-file permissions, byte length and the worker's
+artifact hash, checks SQLite integrity and metadata, and atomically updates the
+local snapshot manifest. The workbench and a fresh local MCP client both
+searched for and read a session whose source was one of the restored links.
+These are dated Claude Code session snapshots, not hosted Claude.ai history.
+The current Obsidian projection predates this expanded index and has not yet
+been rebuilt to reflect the added sessions. Larger corpora still need a true
+Orion-backed query service rather than unlimited snapshot copies to the Mac.

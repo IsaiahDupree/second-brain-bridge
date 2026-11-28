@@ -1,12 +1,30 @@
 #!/usr/bin/env python3
 """Import one successful Orion research-index artifact to the private Mac cache."""
 from __future__ import annotations
-import argparse,base64,datetime,fcntl,hashlib,json,os,re,sqlite3,stat,tempfile
+import argparse,base64,datetime,fcntl,hashlib,json,os,re,sqlite3,stat,subprocess,tempfile
 from pathlib import Path
 from urllib.request import Request,urlopen
 
 HOME=Path.home();BASE=HOME/'Library/Application Support/SecondBrainBridge';ROOT=BASE/'orion-snapshots'
-JOB=re.compile(r'wrk_[a-f0-9]{32}\Z'); HEX=re.compile(r'[a-f0-9]{64}\Z'); LIMIT=8*1024*1024
+JOB=re.compile(r'wrk_[a-f0-9]{32}\Z'); HEX=re.compile(r'[a-f0-9]{64}\Z'); INLINE_LIMIT=8*1024*1024; LIMIT=64*1024*1024
+
+def fetch_large_snapshot(job_id:str, expected:dict)->bytes:
+    """Fetch a manifest-bound private Orion artifact through authenticated SFTP."""
+    if not JOB.fullmatch(job_id) or expected.get('name')!='knowledge.sqlite' or not HEX.fullmatch(expected.get('sha256','')) or not INLINE_LIMIT<expected.get('bytes',0)<=LIMIT:
+        raise ValueError('invalid large artifact manifest')
+    fd,name=tempfile.mkstemp(prefix='.fetch-',dir=ROOT);os.close(fd);path=Path(name)
+    try:
+        remote=f'/C:/Users/Isaia/AppData/Local/SecondBrainOrion/private/jobs/{job_id}/out/knowledge.sqlite'
+        batch=f'get "{remote}" "{path}"\n'
+        result=subprocess.run(['sftp','-o','BatchMode=yes','-o','ConnectTimeout=10','-b','-','orion'],input=batch.encode(),capture_output=True,timeout=180)
+        if result.returncode:raise RuntimeError('private Orion snapshot transfer failed')
+        info=path.lstat()
+        if not stat.S_ISREG(info.st_mode) or stat.S_ISLNK(info.st_mode) or info.st_uid!=os.getuid() or info.st_mode&0o077 or info.st_size!=expected['bytes']:
+            raise ValueError('unsafe or incomplete transferred snapshot')
+        data=path.read_bytes()
+        if hashlib.sha256(data).hexdigest()!=expected['sha256']:raise ValueError('transferred snapshot hash mismatch')
+        return data
+    finally:path.unlink(missing_ok=True)
 
 def private_dir(p:Path):
     st=p.lstat()
@@ -42,9 +60,15 @@ def import_snapshot(job_id:str, registry_hash:str, builder_hash:str, source_id:s
     if state.get('status')!='succeeded' or state.get('job_type')!='knowledge.vault_index' or p.get('vault_id')!=source_id or p.get('registry_sha256')!=registry_hash or p.get('builder_sha256')!=builder_hash:raise ValueError('job identity, status or pins do not match')
     expected=next((x for x in state.get('artifacts',[]) if x.get('name')=='knowledge.sqlite'),None)
     if not expected or not HEX.fullmatch(expected.get('sha256','')) or not 0<expected.get('bytes',0)<=LIMIT:raise ValueError('invalid or oversized artifact manifest')
-    response=call('workers.artifacts',{'job_id':job_id,'fetch':'knowledge.sqlite'});fetch=response.get('fetch',{})
-    data=base64.b64decode(fetch.get('base64',''),validate=True);digest=hashlib.sha256(data).hexdigest()
-    if response.get('status')!='succeeded' or fetch.get('name')!='knowledge.sqlite' or fetch.get('sha256')!=digest or expected['sha256']!=digest or expected['bytes']!=len(data):raise ValueError('artifact hash or length mismatch')
+    if expected['bytes']>INLINE_LIMIT:
+        data=fetch_large_snapshot(job_id,expected);transport='authenticated_orion_sftp'
+    else:
+        response=call('workers.artifacts',{'job_id':job_id,'fetch':'knowledge.sqlite'});fetch=response.get('fetch',{})
+        data=base64.b64decode(fetch.get('base64',''),validate=True)
+        if response.get('status')!='succeeded' or fetch.get('name')!='knowledge.sqlite' or fetch.get('sha256')!=expected['sha256']:raise ValueError('artifact fetch mismatch')
+        transport='authenticated_orion_worker'
+    digest=hashlib.sha256(data).hexdigest()
+    if expected['sha256']!=digest or expected['bytes']!=len(data):raise ValueError('artifact hash or length mismatch')
     session_counts=None
     if source_id=='claude-code-mac':
         evidence=next((x for x in state.get('artifacts',[]) if x.get('name')=='claude-coverage.json'),None)
@@ -81,8 +105,8 @@ def import_snapshot(job_id:str, registry_hash:str, builder_hash:str, source_id:s
             except FileExistsError:
                 st=target.lstat()
                 if not stat.S_ISREG(st.st_mode) or stat.S_ISLNK(st.st_mode) or st.st_uid!=os.getuid() or st.st_mode&0o077 or hashlib.sha256(target.read_bytes()).hexdigest()!=digest:raise ValueError('existing snapshot mismatch')
-            coverage={'research':'registered_staged_markdown_and_text','chatgpt-archive':'partial_archive_visible_messages_all_branches','book-knowledge':'selected_book_and_technique_markdown_summaries','claude-code-orion':'orion_local_claude_code_text_only_not_hosted_chats','claude-code-mac':'mac_regular_sessions_only_linked_sessions_and_hosted_chats_excluded'}
-            record={'source_id':source_id,'file':target.name,'sha256':digest,'source_coverage':coverage[source_id],'transport':'authenticated_orion_worker','note_count':int(meta['note_count']),'lossy_notes':int(meta['lossy_notes']),'job_id':job_id,'registry_sha256':registry_hash,'builder_sha256':builder_hash,'indexed_at':meta['indexed_at']}
+            coverage={'research':'registered_staged_markdown_and_text','chatgpt-archive':'partial_archive_visible_messages_all_branches','book-knowledge':'selected_book_and_technique_markdown_summaries','claude-code-orion':'orion_local_claude_code_text_only_not_hosted_chats','claude-code-mac':'mac_staged_sessions_only_not_hosted_chats'}
+            record={'source_id':source_id,'file':target.name,'sha256':digest,'source_coverage':coverage[source_id],'transport':transport,'note_count':int(meta['note_count']),'lossy_notes':int(meta['lossy_notes']),'job_id':job_id,'registry_sha256':registry_hash,'builder_sha256':builder_hash,'indexed_at':meta['indexed_at']}
             if session_counts is not None:record['session_counts']=session_counts
             outfd,outname=tempfile.mkstemp(prefix='.manifest-',dir=ROOT);out=Path(outname)
             try:
