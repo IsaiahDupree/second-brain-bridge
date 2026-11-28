@@ -631,3 +631,57 @@ against the offline snapshot. The archived Claude Code links and hosted
 conversation exports remain unavailable; a prior OpenAI privacy export email
 dated November 14 described a four-day availability period, and no completed
 Claude export email was found in the recent mailbox search.
+
+### Memory-snapshot graph projection (2026-11-27)
+
+A dated memory snapshot was joined to the conversation projection on Orion by
+`orion/enrich_obsidian_memory.py` and job
+`wrk_4daef3ebb7e645009ba9ee3c4f5b392f`. Its verified gzip artifact has SHA-256
+`9484238a12b57a46bed4167972d7a5293b8b476b4c5166a5c130e2452c51ce51`.
+The private Obsidian projection contains 3,948 Markdown notes, including 3,108
+notes from the snapshot and 137 folder hubs. The builder identified 4,857
+unique note-to-note edges from 8,259 uniquely resolved written wikilink
+occurrences; another 10,770 occurrences were unresolved and 21 ambiguous.
+References are syntactic and can occur in quoted material or code: they are
+not asserted as verified semantic relationships. Missing or ambiguous targets
+are not guessed. The snapshot was indexed on November 23 UTC and does not
+establish subsequent source changes.
+
+Each projected memory note contains a link to the paginated local workbench
+reader; the actual Obsidian link was opened and its snapshot body observed.
+The global graph defaults to excluding `Second Brain Projection/Memory Snapshot`
+to limit rendering; a local graph or changing the filter can reveal that layer.
+A JetKVM screenshot of the filtered real Obsidian graph is saved in the private
+captures directory. The 3,948 total is a vault note count, not a count of the
+vertices visible in the filtered screenshot. Obsidian performance has not been
+benchmarked. The new SQLite projection index remains on Orion because it exceeds
+the existing eight-MiB artifact reader limit; its full-text retrieval has not
+been integrated into the Mac workbench.
+
+During this run, Orion had switched to a newer release with identical checked
+worker and ACL-checker hashes but a different checker path. The registry's
+checker paths were rebound with expected-hash checks, a backup, and a receipt;
+existing source and executable pins were preserved. Future release switches may
+require a new checked rebind. The removable memory drive later reappeared; an
+explicit outbox sync reported one candidate already present and none pending.
+This confirms the candidate is present in the destination, not when it arrived.
+
+### Recovered Claude Code session staging (2026-11-27)
+
+The external drive reconnected. The bounded inventory identified 110 eligible
+UUID-named session files: 42 regular files and 68 session links whose targets
+matched the same relative paths under two explicitly selected archive roots.
+The staging script still skips links by default; an operator may specify real
+archive roots explicitly. It rejects targets outside those roots or under a
+different relative path, and checks link identity, resolved target and target
+size/mtime/device/inode again after transfer. Linked directories remain skipped.
+
+A checked SFTP transfer placed all 110 eligible files (591,679,850 bytes) in an
+owner-private Orion staging directory; the receipt records zero skipped eligible
+files, a recursive private ACL check, and matching transferred paths and sizes.
+This is staged source, not a completed index; no claim is made that the transfer
+independently compared content hashes. The earlier 105-file staging copy omitted
+five sessions from the second archive root and was not registered. Indexing the
+110-file copy, integrating retrieval for any artifact over eight MiB, and
+refreshing the Obsidian conversation graph remain outstanding. These session
+files are Claude Code history, not hosted Claude.ai conversation history.

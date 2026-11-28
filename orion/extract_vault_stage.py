@@ -30,7 +30,7 @@ def extract(archive: Path, output: Path, expected_sha256: str) -> dict:
     if h.hexdigest()!=expected_sha256:raise ValueError('archive hash mismatch')
     output.mkdir(mode=0o700)
     count=0;total=0;ignored=0;seen=set();manifest=hashlib.sha256()
-    with tarfile.open(archive,'r:') as tf:
+    with tarfile.open(archive,'r:*') as tf:
         for item in tf:
             name=item.name
             if '\\' in name or name.startswith('/') or ':' in name: raise ValueError('invalid archive path')

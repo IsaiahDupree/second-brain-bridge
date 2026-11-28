@@ -33,6 +33,28 @@ class StageInventoryTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, 'path component'):
                 inventory(root)
 
+    def test_explicit_archive_accepts_only_matching_relative_paths(self):
+        with tempfile.TemporaryDirectory() as d:
+            base = Path(d).resolve()
+            root, archive = base / 'projects', base / 'archive'
+            (root / 'project').mkdir(parents=True)
+            (archive / 'project').mkdir(parents=True)
+            name = '01234567-0123-0123-0123-0123456789ab.jsonl'
+            target = archive / 'project' / name
+            target.write_text('archived session')
+            link = root / 'project' / name
+            link.symlink_to(target)
+            files, skipped = inventory(root, [archive])
+            self.assertEqual(len(files), 1)
+            self.assertEqual(files[0]['link_target'], str(target))
+            self.assertEqual(skipped, [])
+            link.unlink()
+            other = base / 'other.jsonl'
+            other.write_text('outside')
+            link.symlink_to(other)
+            with self.assertRaisesRegex(ValueError, 'does not match archive'):
+                inventory(root, [archive])
+
 
 if __name__ == '__main__':
     unittest.main()

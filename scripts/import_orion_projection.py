@@ -28,17 +28,20 @@ def fetch(job_id, state, name):
 
 
 def import_projection(job_id:str, registry_hash:str, builder_hash:str, name:str)->dict:
-    if not JOB.fullmatch(job_id) or not HEX.fullmatch(registry_hash) or not HEX.fullmatch(builder_hash) or name!='Obsidian-20261127-conversations-v1':
+    allowed={'Obsidian-20261127-conversations-v1':('obsidian-conversations','obsidian-projection.tar'),
+             'Obsidian-20261127-memory-v1':('obsidian-memory','obsidian-memory-projection.tar.gz')}
+    if not JOB.fullmatch(job_id) or not HEX.fullmatch(registry_hash) or not HEX.fullmatch(builder_hash) or name not in allowed:
         raise ValueError('invalid job, pins or destination')
+    source_id,artifact=allowed[name]
     base=Path.home()/'Library/Application Support/SecondBrainBridge';parent=base/'projections'
     private_dir(base);private_dir(parent)
-    target=parent/name;archive_path=parent/(name+'.tar')
+    target=parent/name;archive_path=parent/(name+('.tar.gz' if artifact.endswith('.gz') else '.tar'))
     if target.exists() or archive_path.exists():raise ValueError('destination already exists')
     state=call('workers.status',{'job_id':job_id,'log_limit':0});params=state.get('params',{})
-    if state.get('status')!='succeeded' or state.get('job_type')!='knowledge.vault_index' or params.get('vault_id')!='obsidian-conversations' or params.get('registry_sha256')!=registry_hash or params.get('builder_sha256')!=builder_hash:
+    if state.get('status')!='succeeded' or state.get('job_type')!='knowledge.vault_index' or params.get('vault_id')!=source_id or params.get('registry_sha256')!=registry_hash or params.get('builder_sha256')!=builder_hash:
         raise ValueError('worker job identity or pins mismatch')
     coverage_data,_=fetch(job_id,state,'projection-coverage.json');coverage=json.loads(coverage_data)
-    data,digest=fetch(job_id,state,'obsidian-projection.tar')
+    data,digest=fetch(job_id,state,artifact)
     if coverage.get('projection',{}).get('archive_sha256')!=digest:raise ValueError('projection coverage hash mismatch')
     fd=os.open(archive_path,os.O_WRONLY|os.O_CREAT|os.O_EXCL,0o600)
     with os.fdopen(fd,'wb') as f:f.write(data);f.flush();os.fsync(f.fileno())
@@ -52,7 +55,9 @@ def import_projection(job_id:str, registry_hash:str, builder_hash:str, name:str)
         if source.is_symlink() or not source.is_file():raise ValueError('unsafe node-status plugin source')
         shutil.copyfile(source,plugin/filename)
     (obsidian/'community-plugins.json').write_text(json.dumps(['second-brain-node-status']))
-    (obsidian/'graph.json').write_text(json.dumps({'showTags':False,'showAttachments':False,'hideUnresolved':False,'showOrphans':True,'scale':0.14}))
+    graph={'showTags':False,'showAttachments':False,'hideUnresolved':False,'showOrphans':True,'scale':0.14}
+    if source_id=='obsidian-memory':graph.update({'search':'-path:"Second Brain Projection/Memory Snapshot"','hideUnresolved':True})
+    (obsidian/'graph.json').write_text(json.dumps(graph))
     return {'vault':str(target),'archive_sha256':digest,'files':result['notes'],'counts':coverage['projection']['counts'],'job_id':job_id}
 
 
