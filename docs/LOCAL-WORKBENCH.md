@@ -887,6 +887,13 @@ outstanding. The actual updated workbench buttons have not been visually tested.
 Search accepts at most 50 registered batches and currently hashes each snapshot
 on a request, so latency and resource use at full corpus scale are unmeasured.
 
+`scripts/register_orion_repository_batch.py` registers later batches only after
+checking the completed staging and indexing jobs, their fixed command and
+content pins, matching project inventory, staged manifest, recursive private
+ACLs, database SHA-256, and a real read-only query. Registration is atomic and
+will not replace a differing record. Re-registering batch five was verified as
+an idempotent operation. The tool does not stage or start indexing itself.
+
 A live query returned results from job
 `wrk_853bd3ee0f6b486698f71a49034ef4b0` through the workbench and a fresh MCP
 connection. That index has 4,028 Markdown/text files, including 4,026 Markdown
