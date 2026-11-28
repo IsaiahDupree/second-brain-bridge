@@ -768,3 +768,30 @@ In this Codex session, the registered local MCP tools successfully discovered
 skills and searched multiple second-brain sources, including the expanded Mac
 Claude Code snapshot. This is evidence for this local Codex session, not proof
 that hosted ChatGPT or Claude can use the same tools.
+
+### Direct Orion graph search (2026-11-27)
+
+The workbench and a newly started local MCP process can now search the
+`obsidian-full` graph index on Orion through the existing authenticated SSH
+connection. The Mac sends bounded search terms on stdin; it does not send a
+shell command derived from the query. Orion verifies the completed worker job,
+source identity, private artifact manifest, size (at most 256 MiB), SHA-256 and
+SQLite metadata before a read-only FTS query. The remote helper itself is
+hash-pinned and its private ACL was checked. Results include an Obsidian link
+for Markdown notes in the corresponding locally imported projection. This is a
+bounded query, not a new public service or cloud deployment.
+
+A live query returned results from job
+`wrk_853bd3ee0f6b486698f71a49034ef4b0` through the workbench and a fresh MCP
+connection. That index has 4,028 Markdown/text files, including 4,026 Markdown
+notes; it contains projection text and source pointers, not the full bodies of
+all conversations or the full original memory vault. The current already-open
+Codex MCP process did not list the new remote graph source, so clients need a
+reload or a new connection. A single observed direct query took under a second;
+this is not a performance benchmark. Unreachable Orion is reported as an
+unavailable source, and other sources remain available.
+
+The automatic outbox test was adjusted to allow its actual bounded fallback
+interval as well as volume events after one run missed the initial event. The
+live removable drive remains unavailable; an actual drive-return sync is not yet
+verified.

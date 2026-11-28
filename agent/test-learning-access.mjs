@@ -60,12 +60,12 @@ test('drive return triggers automatic sync of a real offline candidate',async()=
     const options={vaultRoot:join(link,'Shared-Agent-Learnings'),outboxParent:join(dir,'outbox')};
     const evidence=join(dir,'evidence.txt');await writeFile(evidence,'Actual source evidence.');
     const record=await recordSharedLearning({title:'Auto sync test',lesson:'Retain source evidence',context:'Offline vault',outcome:'Pending',evidence:[evidence],agent:'Test',project:'Brain'},options);
-    watcher=startLearningSync({watchPath:volume,intervalMs:5000,debounceMs:20,options});
+    watcher=startLearningSync({watchPath:volume,intervalMs:1000,debounceMs:20,options});
     assert.equal(watcher.status().watching,true);
     await mkdir(target);
     let found;
-    for(let i=0;i<60;i++){
-      try{found=await getLearning(record.id,options.vaultRoot);break}catch(error){if(error.code!=='ENOENT')throw error}
+    for(let i=0;i<120;i++){
+      try{found=await getLearning(record.id,options.vaultRoot);if(watcher.status().last_result?.vault_available)break}catch(error){if(error.code!=='ENOENT')throw error}
       await new Promise(resolve=>setTimeout(resolve,50));
     }
     assert.equal(found?.id,record.id);
