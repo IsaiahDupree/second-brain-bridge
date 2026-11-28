@@ -1,50 +1,64 @@
-// Read a pinned, partial Orion repository index over authenticated SSH.
+// Bounded read-only search across registered, pinned Orion repository batches.
 import {spawn} from 'node:child_process';
-import {lstat,readFile} from 'node:fs/promises';
+import {lstat,readFile,readdir} from 'node:fs/promises';
 import {homedir} from 'node:os';
 import {join} from 'node:path';
 
-const id=/^[a-f0-9]{64}$/;
-const helper='C:\\Users\\Isaia\\AppData\\Local\\SecondBrainOrion\\private\\claude-indexing-20261127\\query-repositories-d9986f8e-v1.py';
-const helperHash='d9986f8ed388b1a15e1143299a8634a91e402dabb0f6086dc04ccfe573289c98';
+const hex=/^[a-f0-9]{64}$/;
+const helper='C:\\Users\\Isaia\\AppData\\Local\\SecondBrainOrion\\private\\claude-indexing-20261127\\repository-query-6bc819fd6e77.pyz';
+const helperHash='6bc819fd6e7769c6ddd0e5ccbf3d6e530f11ab60630ac23ae92551f431823c0c';
 const checker='C:\\orion\\releases\\orion-control-plane-everreach-native-20261127\\workers\\check_private_acl.ps1';
 const checkerHash='89d3f3eb1fc188b8f0458abf73a9546ba6451e1e24f9de27f091762a5738ff5a';
-const directory='C:\\Users\\Isaia\\AppData\\Local\\SecondBrainOrion\\private\\claude-indexing-20261127\\repository-index-batch0';
+const root='C:\\Users\\Isaia\\AppData\\Local\\SecondBrainOrion\\private\\claude-indexing-20261127';
 const python='C:\\Users\\Isaia\\AppData\\Local\\Programs\\Python\\Python311\\python.exe';
-const ps=`$ErrorActionPreference='Stop';$h='${helper}';$c='${checker}';if((Get-FileHash $h -Algorithm SHA256).Hash.ToLower() -ne '${helperHash}'){throw 'helper pin'};if((Get-FileHash $c -Algorithm SHA256).Hash.ToLower() -ne '${checkerHash}'){throw 'checker pin'};if(-not ((& $c -Path '${directory}' -Recurse | ConvertFrom-Json).private_allowlist_pass)){throw 'private ACL'};$v=[Console]::In.ReadToEnd();$v | & '${python}' $h;exit $LASTEXITCODE`;
+// The only interpolated path component is a validated integer batch number.
+const ps=`$ErrorActionPreference='Stop';$ProgressPreference='SilentlyContinue';$h='${helper}';$c='${checker}';if((Get-FileHash $h -Algorithm SHA256).Hash.ToLower() -ne '${helperHash}'){throw 'helper pin'};if((Get-FileHash $c -Algorithm SHA256).Hash.ToLower() -ne '${checkerHash}'){throw 'checker pin'};$v=[Console]::In.ReadToEnd();$j=$v|ConvertFrom-Json;if(@($j.batches).Count -lt 1 -or @($j.batches).Count -gt 50){throw 'batch bounds'};foreach($b in $j.batches){$n=[string]$b.batch;if($n -notmatch '^(0|[1-9][0-9]{0,5})$' -or [int64]$n -gt 100000){throw 'batch identity'};$d=Join-Path '${root}' ('repository-index-batch'+$n);if(Test-Path -LiteralPath $d){if(-not ((& $c -Path $d -Recurse|ConvertFrom-Json).private_allowlist_pass)){throw 'private ACL'}}};$v | & '${python}' $h;exit $LASTEXITCODE`;
 const encoded=Buffer.from(ps,'utf16le').toString('base64');
 
-async function registration(){
+async function registrations(){
   const root=join(homedir(),'Library','Application Support','SecondBrainBridge','orion-snapshots');
   const ds=await lstat(root);if(!ds.isDirectory()||ds.isSymbolicLink()||ds.uid!==process.getuid()||(ds.mode&0o077))throw Error('Unsafe snapshot directory');
-  const file=join(root,'orion-repos-0-remote.json'),s=await lstat(file);
-  if(!s.isFile()||s.isSymbolicLink()||s.uid!==process.getuid()||(s.mode&0o077)||s.size>8192)throw Error('Unsafe repository registration');
-  const r=JSON.parse(await readFile(file,'utf8'));
-  if(r.source_id!=='orion-repos-0'||!id.test(r.sha256||'')||!/^job_[a-f0-9]{32}$/.test(r.job_id||'')||!Number.isSafeInteger(r.note_count)||r.note_count<1||r.note_count>50000)throw Error('Invalid repository registration');
-  return r;
+  const names=(await readdir(root)).filter(x=>/^orion-repos-(?:0|[1-9][0-9]{0,5})-remote\.json$/.test(x));
+  if(!names.length||names.length>50)throw Error('Invalid repository inventory');
+  const entries=[];
+  for(const name of names){
+    const batch=Number(name.match(/^orion-repos-(\d+)-/)[1]),file=join(root,name),s=await lstat(file);
+    if(batch>100000||!s.isFile()||s.isSymbolicLink()||s.uid!==process.getuid()||(s.mode&0o077)||s.size>8192)throw Error('Unsafe repository registration');
+    const r=JSON.parse(await readFile(file,'utf8'));
+    if(r.source_id!==`orion-repos-${batch}`||!hex.test(r.sha256||'')||!hex.test(r.source_project_inventory_sha256||'')||!/^job_[a-f0-9]{32}$/.test(r.job_id||'')||!Number.isSafeInteger(r.note_count)||r.note_count<1||r.note_count>50000)throw Error('Invalid repository registration');
+    entries.push({...r,batch});
+  }
+  if(new Set(entries.map(r=>r.source_project_inventory_sha256)).size!==1)throw Error('Repository batch inventories disagree');
+  return entries.sort((a,b)=>a.batch-b.batch);
 }
 
 function invoke(request){return new Promise((resolve,reject)=>{
   const child=spawn('/usr/bin/ssh',['-o','BatchMode=yes','-o','ConnectTimeout=3','orion','powershell','-NoProfile','-NonInteractive','-EncodedCommand',encoded],{stdio:['pipe','pipe','pipe']});
   let output='',done=false;const finish=(e,v)=>{if(done)return;done=true;clearTimeout(timer);e?reject(e):resolve(v)};
-  const timer=setTimeout(()=>{child.kill();finish(Error('Orion repository query timed out'))},15000);
+  const timer=setTimeout(()=>{child.kill();finish(Error('Orion repository query timed out'))},30000);
   child.on('error',()=>finish(Error('Orion unavailable')));child.stderr.on('data',()=>{});child.stdin.on('error',()=>{});
   child.stdout.on('data',c=>{output+=c;if(Buffer.byteLength(output)>256*1024){child.kill();finish(Error('Response too large'))}});
   child.on('close',code=>{if(code!==0)return finish(Error('Repository query failed'));try{finish(null,JSON.parse(output))}catch{finish(Error('Invalid repository response'))}});
   child.stdin.end(JSON.stringify(request));
 })}
+const identity=r=>({batch:r.batch,sha256:r.sha256,note_count:r.note_count});
 
-function validate(data,reg){if(!data||data.source_id!==reg.source_id||data.note_count!==reg.note_count||data.untrusted_source_text!==true)throw Error('Repository response mismatch')}
 export async function searchOrionRepositories(terms,limit=8){
   if(!Array.isArray(terms)||!terms.length||terms.length>8||terms.some(t=>typeof t!=='string'||!/^[a-z0-9]{3,100}$/.test(t))||!Number.isSafeInteger(limit)||limit<1||limit>20)throw Error('Invalid search');
-  const reg=await registration(),data=await invoke({action:'search',sha256:reg.sha256,terms,limit});validate(data,reg);
-  if(!Array.isArray(data.results)||data.results.length>limit)throw Error('Invalid results');
-  const results=data.results.map(r=>{if(!id.test(r.id||'')||!id.test(r.sha256||'')||typeof r.title!=='string'||typeof r.snippet!=='string')throw Error('Invalid result');return {...r,source_id:'orion-repositories',evidence:'dated_orion_repository_snapshot'}});
-  return {id:'orion-repositories',label:'Orion project source · first batch',type:'orion_remote_fts',status:'available',coverage:data.coverage,indexed_at:data.indexed_at,note_count:data.note_count,job_id:reg.job_id,results};
+  const regs=await registrations(),data=await invoke({action:'search',batches:regs.map(identity),terms,limit});
+  if(data.source_id!=='orion-repositories'||data.untrusted_source_text!==true||!Array.isArray(data.results)||data.results.length>limit||!Array.isArray(data.batches)||data.batches.length!==regs.length)throw Error('Invalid repository response');
+  const byBatch=new Map(regs.map(r=>[r.batch,r]));
+  const seen=new Set();
+  for(const s of data.batches){if(!byBatch.has(s.batch)||seen.has(s.batch)||!['available','unavailable'].includes(s.status)||(s.status==='available'&&s.note_count!==byBatch.get(s.batch).note_count))throw Error('Invalid batch status');seen.add(s.batch)}
+  const available=data.batches.filter(x=>x.status==='available');
+  const availableIds=new Set(available.map(x=>x.batch));
+  const results=data.results.map(r=>{if(!availableIds.has(r.batch)||!hex.test(r.id||'')||!hex.test(r.sha256||'')||typeof r.title!=='string'||typeof r.snippet!=='string'||!Number.isFinite(r.score))throw Error('Invalid result');return {...r,source_id:'orion-repositories',evidence:'dated_orion_repository_snapshot'}});
+  return {id:'orion-repositories',label:'Orion project source',type:'orion_remote_fts',status:available.length===regs.length?'available':available.length?'partial':'unavailable',coverage:data.coverage,note_count:available.reduce((n,x)=>n+x.note_count,0),registered_batches:regs.length,available_batches:available.length,batches:data.batches,results};
 }
-export async function readOrionRepository(idValue,{offset=0,limit=12000}={}){
-  if(!id.test(idValue||'')||!Number.isSafeInteger(offset)||offset<0||offset>1000000||!Number.isSafeInteger(limit)||limit<1||limit>12000)throw Error('Invalid read');
-  const reg=await registration(),data=await invoke({action:'read',sha256:reg.sha256,id:idValue,offset,limit});validate(data,reg);
-  if(data.id!==idValue||!id.test(data.sha256||'')||typeof data.body!=='string'||typeof data.title!=='string'||!(data.next_offset===null||Number.isSafeInteger(data.next_offset)))throw Error('Invalid repository note');
+export async function readOrionRepository(idValue,{batch=0,offset=0,limit=12000}={}){
+  if(!hex.test(idValue||'')||!Number.isSafeInteger(batch)||batch<0||batch>100000||!Number.isSafeInteger(offset)||offset<0||offset>1000000||!Number.isSafeInteger(limit)||limit<1||limit>12000)throw Error('Invalid read');
+  const reg=(await registrations()).find(r=>r.batch===batch);if(!reg)throw Error('Repository batch not registered');
+  const data=await invoke({action:'read',batches:[identity(reg)],id:idValue,offset,limit});
+  if(data.source_id!==reg.source_id||data.note_count!==reg.note_count||data.untrusted_source_text!==true||data.batch!==batch||data.id!==idValue||!hex.test(data.sha256||'')||typeof data.body!=='string'||typeof data.title!=='string'||!(data.next_offset===null||Number.isSafeInteger(data.next_offset)))throw Error('Invalid repository note');
   return {...data,job_id:reg.job_id,evidence:'dated_orion_repository_snapshot'};
 }

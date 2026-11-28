@@ -92,7 +92,7 @@ export async function searchSecondBrain(query, limit = 8, { learningRoot } = {})
   const terms = queryTerms(query), count = Math.max(1, Math.min(Number(limit) || 8, 20));
   if (!terms.length) return { query, generated_at: new Date().toISOString(), sources: [], warning: 'No searchable terms.' };
   const graphSearch=searchOrionGraph(terms,count).catch(()=>({id:'orion-graph',label:'Obsidian graph · Orion',type:'orion_remote_fts',status:'unavailable',reason:'orion_query_unavailable',results:[]}));
-  const repoSearch=searchOrionRepositories(terms,count).catch(()=>({id:'orion-repositories',label:'Orion project source · first batch',type:'orion_remote_fts',status:'unavailable',reason:'repository_index_unavailable',results:[]}));
+  const repoSearch=searchOrionRepositories(terms,count).catch(()=>({id:'orion-repositories',label:'Orion project source',type:'orion_remote_fts',status:'unavailable',reason:'repository_index_unavailable',results:[]}));
   const resolved = await Promise.all(sources.map(async source => {
     try { return await (source.type === 'spotlight' ? spotlightSearch(source, terms, count) : searchMemorySnapshot(terms, count)); }
     catch (error) { return { id: source.id, label: source.label, type: source.type, status: 'unavailable', reason: error.code || 'search_failed', results: [] }; }

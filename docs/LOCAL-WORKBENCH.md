@@ -860,6 +860,33 @@ excluded file types and files, documents, and semantic graph links remain
 outside this particular index. The filtering code is preparation for additional
 batches; there is no automatic full-corpus refresh yet.
 
+### Multiple Orion project batches (2026-11-27)
+
+The next bounded inventory completed ten additional top-level folders before
+its 90-second deadline. Its project-list fingerprint matched the first batch.
+Orion staging job `job_2244a1d29efd48de926a0309184f382d` retained 1,735
+text/code files and skipped eight possible-secret matches. Its staged tree and
+manifest passed the private ACL and hash checks. Index job
+`job_a2be9706e8484c12b77f511c716e1dc6` completed with 1,735 indexed records;
+its 17,215,488-byte SQLite artifact passed a private ACL and SHA-256 check.
+
+Repository search now reads registered batches in one bounded Orion query,
+verifies each artifact, returns its batch identity with each result, and reports
+partial availability if a batch cannot be read. Read requests include the batch
+number; old first-batch requests default to zero. Registrations must share the
+same project-list fingerprint so batches from incompatible inventories are
+not silently mixed. Relevance scores are compared across separate FTS indexes
+and are approximate, not a global semantic ranking.
+
+The workbench API and a fresh local MCP client both searched the two live
+batches and opened a result from batch five. Together they contain 3,417
+indexed records from 15 of the 170 observed top-level Orion folders. These
+counts do not establish Git repository identity or whole-file coverage. The
+remaining 155 folders, Mac sources, excluded files and automatic refresh remain
+outstanding. The actual updated workbench buttons have not been visually tested.
+Search accepts at most 50 registered batches and currently hashes each snapshot
+on a request, so latency and resource use at full corpus scale are unmeasured.
+
 A live query returned results from job
 `wrk_853bd3ee0f6b486698f71a49034ef4b0` through the workbench and a fresh MCP
 connection. That index has 4,028 Markdown/text files, including 4,026 Markdown
