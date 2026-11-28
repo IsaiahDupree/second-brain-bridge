@@ -37,9 +37,9 @@ notes on the Mac; larger-scale indexing and search need an Orion path. Spotlight
 search reads at most 20 live note prefixes (32 KiB each) and labels them as
 such. A user may open a selected current note in the workbench; that view is
 bounded to 64 KiB and indicates truncation. It displays recent learning
-candidates from `~/.memory/vault/Shared-Agent-Learnings`. All four agent statuses are
-explicitly unverified here. The hosted ChatGPT relay and its local poller have
-not been restored by this change.
+candidates from `~/.memory/vault/Shared-Agent-Learnings` or the private outbox.
+The agent panel displays dated observations and labels unknown connections
+unverified. The hosted ChatGPT relay and its local poller have not been restored.
 
 `server/local-skills-mcp.mjs` offers `discover_skills`, `skill_catalog_status`,
 `search_second_brain`, `get_knowledge_note`, and candidate learning tools over
@@ -114,6 +114,18 @@ its contents. Do not put credentials or verification codes in these records.
 Candidates are never automatically promoted to durable instructions. Local
 listing is bounded and deliberately fails if the candidate directory grows
 beyond its documented safety limit; scalable indexing belongs on Orion.
+
+### Dated agent observations (2026-11-27)
+
+The workbench's agent panel now displays locally recorded, dated observations
+instead of marking every agent identically unverified. In this Codex session,
+the registered local MCP discovered skills and searched shared sources. The
+installed ChatGPT SecondBrainBridge connector returned its explicit
+Mac-agent-offline error. These are point-in-time observations, not live health
+checks or evidence of complete history access. Claude Code and hosted Claude
+remain unverified in this panel. Observations use a small fixed vocabulary and
+owner-private files; they are not accepted from remote source text or exposed
+as an arbitrary agent-writable tool.
 
 `review_learning_candidate` adds an immutable attributed assessment
 (`supported`, `needs_recheck`, or `rejected`) using local files already named

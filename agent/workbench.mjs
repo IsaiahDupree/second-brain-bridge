@@ -17,6 +17,7 @@ import { saveArchiveLearning, checkArchiveLearningSource } from './archive-learn
 import { startEvidenceReplication } from './auto-evidence-replica.mjs';
 import { startOutboxReplication } from './auto-outbox-replica.mjs';
 import { verifyEvidenceReplica, restoreEvidenceReplica, repairEvidenceReplica } from './evidence-replica.mjs';
+import { agentObservations } from './agent-observations.mjs';
 
 const home = homedir();
 let learningSync = null;
@@ -58,14 +59,9 @@ export async function vaultStatus(vault) {
 }
 
 export async function snapshot() {
-  const [catalog, sources] = await Promise.all([defaultSkillRoots().then(catalogSkills), Promise.all(vaults.map(vaultStatus))]);
+  const [catalog, sources, agents] = await Promise.all([defaultSkillRoots().then(catalogSkills), Promise.all(vaults.map(vaultStatus)), agentObservations()]);
   return { generated_at: new Date().toISOString(), sources, catalog: { count: catalog.skills.length, roots: catalog.roots },
-    agents: [
-      { name: 'Codex', state: 'not_tested_here', detail: 'Local skill and memory access requires an end-to-end receipt.' },
-      { name: 'ChatGPT', state: 'not_tested_here', detail: 'The hosted bridge previously returned errors; no live connector probe is performed here.' },
-      { name: 'Claude Code', state: 'not_tested_here', detail: 'Local recall configuration is not proof of a successful session.' },
-      { name: 'Claude', state: 'not_tested_here', detail: 'App retrieval and write-back require an independent test.' },
-    ], limitations: ['Index timestamps describe snapshots, not current vault coverage.', 'This view does not refresh indexes, execute skills, or verify remote agents.'] };
+    agents, limitations: ['Index timestamps describe snapshots, not current vault coverage.', 'Agent observations are dated, not live health checks. This view does not refresh indexes, execute skills, or verify remote agents.'] };
 }
 
 export function createWorkbench({ learningRoot, evidenceRoot } = {}) {

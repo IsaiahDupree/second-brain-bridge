@@ -71,7 +71,9 @@ test('loopback workbench serves live catalog and rejects hostile hosts and write
     const html = await fetch(base + '/'); assert.match(await html.text(), /Second Brain Workbench/);
     const status = await (await fetch(base + '/api/status')).json();
     assert.equal(status.sources.length, 2); assert.ok(status.catalog.count > 0);
-    assert.ok(status.agents.every(a => a.state === 'not_tested_here'));
+    assert.deepEqual(status.agents.map(a => a.name), ['Codex', 'ChatGPT', 'Claude Code', 'Claude']);
+    assert.ok(status.agents.every(a => ['unverified','observed','offline'].includes(a.state)));
+    assert.ok(status.agents.filter(a => a.state !== 'unverified').every(a => a.observed_at));
     const learnings = await (await fetch(base + '/api/learnings')).json();
     assert.ok(Array.isArray(learnings.candidates));
     if (learnings.candidates.length) assert.ok(Array.isArray((await (await fetch(base + '/api/learning-reviews?id=' + learnings.candidates[0].id)).json()).reviews));
