@@ -12,8 +12,10 @@ import { listSharedLearnings, recordSharedLearning, listSharedReviews, reviewSha
 import { searchSecondBrain, getKnowledgeNote, getClaudeCodeSession } from './federated-search.mjs';
 import { readArchiveConversation } from './chat-archive.mjs';
 import { memorySnapshotStatus, readMemorySnapshotNote } from './memory-snapshot.mjs';
+import { startLearningSync } from './auto-learning-sync.mjs';
 
 const home = homedir();
+let learningSync = null;
 const ui = readFileSync(join(dirname(fileURLToPath(import.meta.url)), 'workbench.html'));
 const vaults = [
   { id: 'agent-memory', label: 'Agent memory vault', path: join(home, '.memory', 'vault') },
@@ -85,6 +87,7 @@ export function createWorkbench({ learningRoot } = {}) {
       if (url.pathname === '/api/session') { res.writeHead(200, { ...headers, 'Content-Type': 'application/json' }); return res.end(JSON.stringify({ token })); }
       if (url.pathname === '/') { res.writeHead(200, { ...headers, 'Content-Type': 'text/html; charset=utf-8' }); return res.end(ui); }
       if (url.pathname === '/api/health') { res.writeHead(200, { ...headers, 'Content-Type': 'application/json' }); return res.end(JSON.stringify({ ok: true, service: 'second-brain-workbench' })); }
+      if (url.pathname === '/api/learning-sync-status') { res.writeHead(200, { ...headers, 'Content-Type': 'application/json' }); return res.end(JSON.stringify(learningSync?.status() || {enabled:false})); }
       if (url.pathname === '/api/status') { const data = await snapshot(); res.writeHead(200, { ...headers, 'Content-Type': 'application/json' }); return res.end(JSON.stringify(data)); }
       if (url.pathname === '/api/learnings') { const data = await listSharedLearnings({learningRoot}, 20); res.writeHead(200, { ...headers, 'Content-Type': 'application/json' }); return res.end(JSON.stringify(data)); }
       if (url.pathname === '/api/learning-reviews') { const id = url.searchParams.get('id') || ''; if (!/^[a-f0-9]{24}$/.test(id)) { res.writeHead(400, headers); return res.end('Invalid id'); } const reviews = await listSharedReviews(id, {learningRoot}); res.writeHead(200, { ...headers, 'Content-Type': 'application/json' }); return res.end(JSON.stringify({ reviews })); }
@@ -107,5 +110,8 @@ export function createWorkbench({ learningRoot } = {}) {
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const port = Number(process.env.SECONDBRAIN_WORKBENCH_PORT || 8842);
   if (!Number.isInteger(port) || port < 1 || port > 65535) throw new Error('Invalid port');
-  createWorkbench().listen(port, '127.0.0.1', () => console.log(`Second Brain Workbench: http://127.0.0.1:${port}`));
+  createWorkbench().listen(port, '127.0.0.1', () => {
+    learningSync=startLearningSync();
+    console.log(`Second Brain Workbench: http://127.0.0.1:${port}`);
+  });
 }

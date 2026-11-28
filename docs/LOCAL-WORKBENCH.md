@@ -744,3 +744,25 @@ backup hash, all seven prior entries unchanged, exactly one added entry with
 the intended source and builder pins, and the new registry hash; a separate
 receipt records this reconciliation. A separate isolated registration
 fixture then succeeded, but does not explain the original failure.
+
+### Automatic learning outbox synchronization (2026-11-27)
+
+The running local workbench now watches `/Volumes` for changes and performs a
+bounded outbox synchronization at startup, after volume events, and at a
+five-minute fallback interval. Each pass copies at most 100 candidates and
+reviews without overwriting existing records; further pending batches are
+retried. The watcher does not crawl or reindex a vault. The workbench reports
+its last attempt, whether the vault was available, watcher availability, and
+any sync error. The normal local HTTP restrictions remain in force.
+
+A real temporary-filesystem test exercised an offline candidate followed by a
+returning vault and confirmed automatic copying and zero pending records. The
+live workbench reports its watcher active and the actual removable vault
+unavailable. The real drive was not present during this verification, so a
+live remount and successful transfer remain to be observed. Earlier manual-only
+sync descriptions above record the prior behavior.
+
+In this Codex session, the registered local MCP tools successfully discovered
+skills and searched multiple second-brain sources, including the expanded Mac
+Claude Code snapshot. This is evidence for this local Codex session, not proof
+that hosted ChatGPT or Claude can use the same tools.

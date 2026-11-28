@@ -6,6 +6,7 @@ import { join } from 'node:path';
 import { getLearning,recordLearning } from './learning-store.mjs';
 import { listReviews } from './learning-review.mjs';
 import { recordSharedLearning,getSharedLearning,listSharedLearnings,searchSharedLearnings,reviewSharedLearning,listSharedReviews,syncLearningOutbox } from './learning-access.mjs';
+import { startLearningSync } from './auto-learning-sync.mjs';
 
 test('offline learning and review synchronize to the returning vault without overwrite',async()=>{
   const dir=await mkdtemp(join(tmpdir(),'offline-learning-'));
@@ -48,4 +49,27 @@ test('a previously copied candidate still reports and syncs its pending review',
     assert.equal((await listReviews(candidate.id,options.vaultRoot))[0].id,review.id);
     assert.equal((await listSharedLearnings(options)).pending_count,0);
   } finally {await rm(dir,{recursive:true,force:true})}
+});
+
+test('drive return triggers automatic sync of a real offline candidate',async()=>{
+  const dir=await mkdtemp(join(tmpdir(),'auto-learning-'));
+  let watcher;
+  try {
+    const volume=join(dir,'volumes'),target=join(volume,'vault'),link=join(dir,'memory');
+    await mkdir(volume);await symlink(target,link);
+    const options={vaultRoot:join(link,'Shared-Agent-Learnings'),outboxParent:join(dir,'outbox')};
+    const evidence=join(dir,'evidence.txt');await writeFile(evidence,'Actual source evidence.');
+    const record=await recordSharedLearning({title:'Auto sync test',lesson:'Retain source evidence',context:'Offline vault',outcome:'Pending',evidence:[evidence],agent:'Test',project:'Brain'},options);
+    watcher=startLearningSync({watchPath:volume,intervalMs:5000,debounceMs:20,options});
+    assert.equal(watcher.status().watching,true);
+    await mkdir(target);
+    let found;
+    for(let i=0;i<60;i++){
+      try{found=await getLearning(record.id,options.vaultRoot);break}catch(error){if(error.code!=='ENOENT')throw error}
+      await new Promise(resolve=>setTimeout(resolve,50));
+    }
+    assert.equal(found?.id,record.id);
+    assert.equal((await listSharedLearnings(options)).pending_count,0);
+    assert.equal(watcher.status().last_result?.vault_available,true);
+  } finally {watcher?.close();await rm(dir,{recursive:true,force:true})}
 });
