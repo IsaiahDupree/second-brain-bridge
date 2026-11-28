@@ -39,5 +39,14 @@ class InventoryTest(unittest.TestCase):
             (root/'D').mkdir()
             self.assertNotEqual(first['project_inventory_sha256'],inventory(root)['project_inventory_sha256'])
 
+    def test_exact_runtime_exclusion_does_not_hide_other_system_folders(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root=Path(directory).resolve();runtime=root/'AutoLofi_2'/'webui_forge_cu121_torch231'/'system';runtime.mkdir(parents=True)
+            (runtime/'dependency.py').write_text('runtime')
+            own=root/'another-project'/'system';own.mkdir(parents=True);(own/'module.py').write_text('project')
+            result=inventory(root)
+            self.assertEqual(result['counts']['excluded_runtime_directories'],1)
+            self.assertEqual(result['counts']['eligible_files'],1)
+
 
 if __name__=='__main__':unittest.main()

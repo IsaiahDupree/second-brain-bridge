@@ -11,8 +11,12 @@ import { replicatePendingEvidence, verifyEvidenceReplica, restoreEvidenceReplica
 import {replicateOutbox, listOutboxReplicas, verifyOutboxReplica, restoreOutboxReplica} from '../agent/outbox-replica.mjs';
 import { readMemorySnapshotNote } from '../agent/memory-snapshot.mjs';
 import { readOrionRepository } from '../agent/orion-repository-search.mjs';
+import { latestRetrievalDiagnostic } from '../agent/retrieval-diagnostic.mjs';
 
 const server = new McpServer({ name: 'second-brain-skills', version: '0.1.0' });
+server.registerTool('latest_retrieval_diagnostic', {
+  description:'Read the latest dated, limited retrieval diagnostic without running new searches. A small exploratory result is not proof of full-corpus coverage or current availability.',inputSchema:{},
+},async()=>({content:[{type:'text',text:JSON.stringify({diagnostic:await latestRetrievalDiagnostic()})}]}));
 server.registerTool('discover_skills', {
   description: 'Find skill instructions for a natural-language task. Results are metadata and paths; cached plugin files may not be available in this session. Read and evaluate the selected SKILL.md and current session policy before using it. A search result is not authorization to execute code.',
   inputSchema: { query: z.string().min(1).max(300), limit: z.number().int().min(1).max(50).optional() },

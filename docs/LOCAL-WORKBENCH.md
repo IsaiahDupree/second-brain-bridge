@@ -894,6 +894,44 @@ ACLs, database SHA-256, and a real read-only query. Registration is atomic and
 will not replace a differing record. Re-registering batch five was verified as
 an idempotent operation. The tool does not stage or start indexing itself.
 
+The next folder, `AutoLofi_2`, initially contained 31,469 candidate files.
+Inspection showed that `webui_forge_cu121_torch231/system` holds a bundled
+Python/Git runtime and transformer cache. The revised inventory and staging
+tools exclude that exact runtime directory and report the exclusion; they do
+not generally exclude project directories named `system` or the neighboring
+Git checkouts. The revised one-folder batch staged and indexed 1,158 files.
+Staging job `job_adc648c34af041aabc94e22d4fee145d` and index job
+`job_ceac3abd15d347c59383abf14f309de6` completed; registration verified their
+pins, private ACLs, manifest, artifact hash, and a real query. The workbench and
+a fresh MCP client searched and read a third-batch result. The three registered
+batches contain 4,575 records covering 16 of 170 top-level folders, subject to
+the documented filters; 154 top-level folders remain outside these batches.
+
+### Memory drive returned and saved-X source recovered (2026-11-27)
+
+The actual `/Volumes/My Passport/memory-vault` returned during this session.
+An explicit local MCP synchronization copied ten pending candidates and one
+review; eleven other candidates were already present and the resulting pending
+count was zero. A real previously pending candidate was read from the memory
+vault and its review's referenced file still matched. Orion backup copies and
+the Mac outbox are retained. This verifies an explicit live sync after remount;
+it does not establish that the volume watcher detected this particular remount.
+The running workbench later reported the vault available with 21 outbox records
+already present and no remaining work; this later check is not evidence that it
+performed the earlier copying automatically.
+The current Orion outbox backup does not automatically copy candidates created
+directly in the mounted memory vault; those need a separate verified backup path.
+
+The live vault contains a full 2026-11-08 capture of the saved
+[Ryven article](https://x.com/imryven/status/2115046979659055476), which names
+`AgriciDaniel/claude-obsidian` and `eugeniughelbur/obsidian-second-brain`.
+The author says the walkthrough was not run end to end. A second full captured
+[folder-workflow article](https://x.com/Bober_smart/status/2078784709253841039)
+describes a Markdown index and folders but does not supply a repository for
+that workflow. These are dated source captures; current bookmark order and
+current live article access were not checked. This corrects the earlier claim
+that the saved research did not establish a relevant repository shortlist.
+
 A live query returned results from job
 `wrk_853bd3ee0f6b486698f71a49034ef4b0` through the workbench and a fresh MCP
 connection. That index has 4,028 Markdown/text files, including 4,026 Markdown
@@ -1015,16 +1053,39 @@ directory and compared byte for byte with the originals. A fresh MCP connection
 listed and verified a copy and confirmed that restoring over an identical
 existing candidate preserved it. Unit tests cover remote helper integrity,
 no-overwrite, invalid keys and tampering; the existing workbench/MCP suite also
-passed. The real removable-memory drive is still unavailable, so synchronization
-to that drive remains unverified. This backs up only the shared-learning outbox
+passed. The removable-memory drive was unavailable during this initial backup;
+the later live remount and explicit sync are documented above. This backs up only the shared-learning outbox
 and reviews, not all vault notes, full conversations, or arbitrary evidence
 files; source-identity receipts use the separate backup described above.
 
 On-screen backup interactions remain unverified. Candidate records saved while
-the drive is offline remain pending synchronization to that drive.
+the drive is offline remain pending until synchronization to that drive succeeds.
 
 Before the concurrency change documented above, some parallel tests and one
 sequential test exceeded ChatArchive's four-second request timeout. A short,
 timestamped per-process cache coalesces duplicate archive status requests. The
 later four-reader change reduces connection blocking but does not establish a
 latency guarantee or full-history coverage.
+
+### Retrieval quality diagnostic from a saved-X repository (2026-11-27)
+
+The saved Ryven article named `AgriciDaniel/claude-obsidian`. Its inspected
+MIT-licensed `score_ranked_pages` function is vendored with attribution at
+`third_party/claude-obsidian/`; the full plugin, hooks, model providers and
+schedules are not installed. `scripts/evaluate_retrieval.mjs` runs at most 20
+explicitly labelled, real local searches, verifies the selected gold sources are
+readable, scores only available sources, and saves a private diagnostic report.
+The workbench displays the latest report without automatically running it.
+
+An exploratory four-case set used known research, saved-X memory and Orion
+project sources. Initially, the exact research architecture note was absent
+from the first ten research results, while the other three expected sources
+appeared within five. Spotlight returned content matches without a title rank;
+the live research search now checks bounded filename matches separately and
+prioritizes an exact filename match. On the same four labels after the change,
+the research note appeared first and all four expected sources appeared within
+five results. These cases were selected from known material and are not a
+holdout or a full-corpus benchmark. The research index's coverage and freshness
+remain unknown, and no model, hosted relay or indexing job is used by the
+diagnostic. The workbench API and served panel markup were verified; the panel
+has not been visually inspected in the app.

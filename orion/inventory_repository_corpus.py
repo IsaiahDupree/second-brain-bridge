@@ -16,6 +16,9 @@ import time
 
 EXTENSIONS={'.md','.markdown','.txt','.py','.js','.mjs','.cjs','.ts','.tsx','.jsx','.swift','.c','.cpp','.h','.hpp','.ino','.rs','.go','.sh','.ps1'}
 EXCLUDED_DIRS={'node_modules','vendor','dist','build','target','venv','env','__pycache__','coverage','deriveddata','pods','third_party','third-party','bower_components'}
+# Inspected bundled Python/Git runtimes and model cache, not authored project
+# source. Exact relative paths keep similarly named project folders visible.
+EXCLUDED_RELATIVE={'AutoLofi_2/webui_forge_cu121_torch231/system'}
 SENSITIVE=re.compile(r'(?:^|[._-])(?:env|secret|credential|password|passwd|token|api[_-]?key|private[_-]?key|keychain)(?:[._-]|$)',re.I)
 MAX_FILE=512*1024
 MAX_VISITED=500000
@@ -39,7 +42,8 @@ def inventory(root:Path,timeout=180,start=0,max_projects=25):
             base=Path(directory);kept=[]
             for name in dirs:
                 path=base/name
-                if name.startswith('.') or name.casefold() in EXCLUDED_DIRS or path.is_symlink():local['excluded_directories']+=1
+                if path.relative_to(root).as_posix() in EXCLUDED_RELATIVE:local['excluded_runtime_directories']+=1
+                elif name.startswith('.') or name.casefold() in EXCLUDED_DIRS or path.is_symlink():local['excluded_directories']+=1
                 else:kept.append(name)
             dirs[:]=kept
             for name in files:

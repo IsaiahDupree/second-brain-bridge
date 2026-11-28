@@ -25,9 +25,21 @@ const bookDirectories = ['Trading Knowledge/books', 'Trading Knowledge/strategie
 
 async function spotlightSearch(source, terms, limit) {
   const root = await realpath(source.path);
-  const { stdout } = await run('/usr/bin/mdfind', ['-0', '-onlyin', root, terms.join(' ')], { timeout: 5000, maxBuffer: 512 * 1024 });
+  // Spotlight's content result order is not a title ranking. Retrieve filename
+  // matches separately so a directly named note is not buried by incidental
+  // mentions in other files. Terms are already constrained to ASCII tokens.
+  const nameQuery=terms.map(t=>`kMDItemFSName == "*${t}*"cd`).join(' && ');
+  const attempts=await Promise.allSettled([
+    run('/usr/bin/mdfind',['-0','-onlyin',root,nameQuery],{timeout:5000,maxBuffer:512*1024}),
+    run('/usr/bin/mdfind',['-0','-onlyin',root,terms.join(' ')],{timeout:5000,maxBuffer:512*1024}),
+  ]);
+  if(attempts.every(x=>x.status==='rejected'))throw Error('Spotlight unavailable');
+  const paths=x=>x.status==='fulfilled'?x.value.stdout.split('\0').filter(Boolean).filter(p=>/\.(md|markdown|txt)$/i.test(p)).slice(0,1000):[];
+  const normalized=p=>basename(p).replace(/\.(md|markdown|txt)$/i,'').toLowerCase().replace(/[^a-z0-9]+/g,' ').trim();
+  const wanted=terms.join(' '),names=paths(attempts[0]).sort((a,b)=>Number(normalized(b)===wanted)-Number(normalized(a)===wanted)||a.localeCompare(b));
+  const candidates=[...new Set([...names,...paths(attempts[1])])];
   const results = [];
-  for (const path of stdout.split('\0').filter(Boolean)) {
+  for (const path of candidates) {
     if (results.length >= limit) break;
     if (!/\.(md|markdown|txt)$/i.test(path)) continue;
     try {
@@ -42,7 +54,7 @@ async function spotlightSearch(source, terms, limit) {
       results.push({ source_id: source.id, path: resolved, title, snippet: body.slice(Math.max(0, offset - 100), offset + 400), evidence: 'spotlight_path_live_file_prefix', prefix_only: true });
     } catch { /* Removed, inaccessible, or unsafe search hit; do not follow it. */ }
   }
-  return { id: source.id, label: source.label, type: source.type, status: 'available', coverage: 'spotlight_coverage_and_freshness_unknown', results };
+  return { id: source.id, label: source.label, type: source.type, status: attempts.some(x=>x.status==='rejected')?'partial':'available', coverage: 'spotlight_coverage_and_freshness_unknown', results };
 }
 
 async function verifiedOrionSnapshot(sourceId) {

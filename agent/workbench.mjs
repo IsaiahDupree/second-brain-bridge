@@ -19,6 +19,7 @@ import { startOutboxReplication } from './auto-outbox-replica.mjs';
 import { verifyEvidenceReplica, restoreEvidenceReplica, repairEvidenceReplica } from './evidence-replica.mjs';
 import { agentObservations } from './agent-observations.mjs';
 import { readOrionRepository } from './orion-repository-search.mjs';
+import { latestRetrievalDiagnostic } from './retrieval-diagnostic.mjs';
 
 const home = homedir();
 let learningSync = null;
@@ -93,6 +94,7 @@ export function createWorkbench({ learningRoot, evidenceRoot } = {}) {
       if (url.pathname === '/api/session') { res.writeHead(200, { ...headers, 'Content-Type': 'application/json' }); return res.end(JSON.stringify({ token })); }
       if (url.pathname === '/') { res.writeHead(200, { ...headers, 'Content-Type': 'text/html; charset=utf-8' }); return res.end(ui); }
       if (url.pathname === '/api/health') { res.writeHead(200, { ...headers, 'Content-Type': 'application/json' }); return res.end(JSON.stringify({ ok: true, service: 'second-brain-workbench' })); }
+      if (url.pathname === '/api/retrieval-diagnostic') { const data=await latestRetrievalDiagnostic(); res.writeHead(200, { ...headers, 'Content-Type': 'application/json' }); return res.end(JSON.stringify({diagnostic:data})); }
       if (url.pathname === '/api/learning-sync-status') { res.writeHead(200, { ...headers, 'Content-Type': 'application/json' }); return res.end(JSON.stringify(learningSync?.status() || {enabled:false})); }
       if (url.pathname === '/api/evidence-replication-status') { res.writeHead(200, { ...headers, 'Content-Type': 'application/json' }); return res.end(JSON.stringify(evidenceReplication?.status() || {enabled:false})); }
       if (url.pathname === '/api/outbox-replication-status') { res.writeHead(200, { ...headers, 'Content-Type': 'application/json' }); return res.end(JSON.stringify(outboxReplication?.status() || {enabled:false})); }
