@@ -850,3 +850,41 @@ bridge to inspect those receipts; independent recovery or replication of the
 receipts to Orion/the removable vault remains outstanding. Matching a source
 hash verifies excerpt identity only; a reviewer must still assess context and
 truth, and no global rule is automatically promoted.
+
+### Orion copies of archive-learning evidence (2026-11-27)
+
+Source-identity receipts created by the archive-learning bridge are now copied
+to `SecondBrainOrion/private/learning-evidence` on Orion over authenticated
+SSH. The fixed helper accepts only a bounded schema containing identifiers and
+an excerpt hash, never the excerpt itself or an arbitrary path. Its code and
+ACL-checker hashes are pinned; the Orion private directory passed the strict
+ACL check. Publication is content-addressed and no-overwrite. The running
+workbench retries pending receipts on startup, every five minutes, and after a
+workbench save. A newly started local MCP connection can also request bounded
+replication, verify a remote copy, restore a missing Mac receipt, or repair a
+missing Orion copy from the Mac. Existing different content is never replaced.
+
+A real receipt was replicated and independently read back into a new private
+Mac test directory; its bytes matched the existing receipt. A second real
+candidate saved through the workbench API was automatically replicated and
+verified on Orion. The workbench API and fresh MCP connection both verified an
+existing remote receipt. Local acknowledgements record a past successful check;
+use the explicit verification tool to establish current remote availability.
+The checked-in test exercises real temporary files, duplicate writes, recovery,
+invalid requests and tampering. The code and UI do not claim that a hash match
+proves a source claim. The helper pins one Orion release's ACL-checker path;
+if that release disappears, replication fails closed until an inspected rebind.
+
+Only source-identity receipts are replicated by this mechanism. It does not
+back up the full conversation, the candidate record, the Mac outbox or all
+second-brain data. The removable memory drive remains unavailable, so the
+actual candidate records saved while offline remain pending its return. This
+entry supersedes the earlier note that these receipts existed only on the Mac.
+On-screen button interactions remain unverified.
+
+Some parallel tests and one later sequential test exceeded ChatArchive's
+four-second request timeout while other activity was present; the archive uses
+a single-request HTTP server. The checks passed on retry with single-process
+test concurrency. A short, timestamped per-process cache now coalesces
+duplicate archive status requests; it does not remove head-of-line blocking,
+turn the archive into a concurrent server, or establish full-history coverage.

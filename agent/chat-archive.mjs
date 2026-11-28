@@ -7,6 +7,7 @@ import { join } from 'node:path';
 const TOKEN = join(homedir(), 'Library', 'Application Support', 'ChatArchive', 'api.token');
 const ROOT = 'http://127.0.0.1:6098';
 const ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+let cachedStatus=null,statusExpires=0,statusInflight=null;
 const LEARNING_KINDS = new Set(['correction','preference','decision','lesson','result']);
 function learningResult(item) {
   if(!ID.test(item.conversation_id||'')||typeof item.message_id!=='string'||!item.message_id||item.message_id.length>200||/[\x00-\x1f]/.test(item.message_id)||typeof item.title!=='string'||typeof item.excerpt!=='string'||!LEARNING_KINDS.has(item.kind)||!Number.isInteger(item.start_offset)||item.start_offset<0)throw new Error('Invalid archive learning');
@@ -28,8 +29,14 @@ async function call(path, params = {}) {
   return JSON.parse(text);
 }
 export async function archiveStatus() {
-  const stats = await call('/api/v1/stats');
-  return { id: 'chatgpt-archive', label: 'ChatGPT archive', type: 'private_local_fts', status: 'available', coverage: stats.coverage, conversations: stats.conversations, searchable_messages: stats.searchable_messages, learning_candidates:stats.learning_candidates, listed_missing_export: stats.listed_missing_export, observed_at: new Date().toISOString() };
+  if(cachedStatus&&Date.now()<statusExpires)return cachedStatus;
+  if(statusInflight)return statusInflight;
+  statusInflight=(async()=>{
+    const stats=await call('/api/v1/stats');
+    const value={ id: 'chatgpt-archive', label: 'ChatGPT archive', type: 'private_local_fts', status: 'available', coverage: stats.coverage, conversations: stats.conversations, searchable_messages: stats.searchable_messages, learning_candidates:stats.learning_candidates, listed_missing_export: stats.listed_missing_export, observed_at: new Date().toISOString() };
+    cachedStatus=value;statusExpires=Date.now()+10000;return value;
+  })();
+  try{return await statusInflight}finally{statusInflight=null}
 }
 export async function searchArchive(query, limit = 8) {
   const [status, page] = await Promise.all([archiveStatus(), call('/api/v1/search', { q: query, limit: Math.max(1, Math.min(limit, 20)) })]);
