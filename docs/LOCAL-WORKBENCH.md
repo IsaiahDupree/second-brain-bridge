@@ -795,3 +795,29 @@ The automatic outbox test was adjusted to allow its actual bounded fallback
 interval as well as volume events after one run missed the initial event. The
 live removable drive remains unavailable; an actual drive-return sync is not yet
 verified.
+
+### ChatGPT archive learning discovery (2026-11-27)
+
+The existing ChatArchive service exposes rule-selected learning excerpts with
+conversation ID, message ID, role, source, coverage and offset. Shared search
+now includes those candidates, and the workbench has a paginated, on-demand
+archive-learning panel. A fresh local MCP connection exposes
+`search_chatgpt_archive_learnings` for paging or keyword search. These are
+unverified excerpts from the partial archive; they are not automatically
+promoted into owner preferences, global instructions or verified facts.
+
+At verification, ChatArchive reported 1,114 candidates. A real candidate's
+excerpt was matched back to its source message through the all-branches
+conversation reader. The workbench API, federated search and a fresh MCP
+client returned source-linked candidates and pagination; the visual panel's
+on-screen interactions have not yet been verified. A current Codex MCP
+connection needs reload to discover the new tool.
+
+A bounded local file search found no ChatGPT or Claude conversation export in
+the usual Downloads location. The existing `chat-archive` repository already
+has an official ChatGPT export importer and describes Orion placement for bulk
+imports; this pass did not import an export or establish hosted Claude history.
+OpenAI documents JSON conversation data in exported archives and Anthropic
+states that personal exports include conversation data but not originally
+uploaded files. Vendor formats and actual account coverage require inspection
+of the owner's real exports when available.

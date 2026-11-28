@@ -7,7 +7,7 @@ import { homedir } from 'node:os';
 import { basename, join, relative, sep } from 'node:path';
 import { promisify } from 'node:util';
 import { searchSharedLearnings, listSharedLearnings } from './learning-access.mjs';
-import { searchArchive } from './chat-archive.mjs';
+import { searchArchive, searchArchiveLearnings } from './chat-archive.mjs';
 import { queryOrionSnapshot, readClaudeCodeSnapshot } from './orion-fts.mjs';
 import { searchMemorySnapshot } from './memory-snapshot.mjs';
 import { searchOrionGraph } from './orion-remote-search.mjs';
@@ -113,6 +113,8 @@ export async function searchSecondBrain(query, limit = 8, { learningRoot } = {})
     if (snapshot?.status === 'available') snapshot.current_archive_coverage = { conversations: archive.conversations, coverage: archive.coverage, searchable_messages: archive.searchable_messages, observed_at: archive.observed_at, note: 'Current archive inventory; the Orion snapshot is separately dated.' };
   }
   catch { resolved.push({ id: 'chatgpt-archive', label: 'ChatGPT archive', type: 'private_local_fts', status: 'unavailable', reason: 'archive_unavailable', results: [] }); }
+  try { resolved.push(await searchArchiveLearnings(terms.join(' '),{limit:count})); }
+  catch { resolved.push({id:'chatgpt-archive-learnings',label:'ChatGPT archive learning candidates',type:'private_archive_heuristics',status:'unavailable',reason:'archive_learnings_unavailable',results:[]}); }
   try {
     const options={learningRoot},candidates = await searchSharedLearnings(terms.join(' '), options, count),state=await listSharedLearnings(options,1000);
     resolved.push({ id: 'learning-candidates', label: 'Shared learning candidates', type: 'bounded_local_records', status: 'available', coverage: 'candidate_records_only', vault_available:state.vault_available, pending_count:state.pending_count, results: candidates.map(c => ({ source_id: 'learning-candidates', candidate_id: c.id, path: c.path, title: c.title, snippet: c.lesson, evidence: 'unverified_candidate', recorded_at: c.recorded_at, project: c.project,storage:c.storage,sync_pending:c.sync_pending })) });
