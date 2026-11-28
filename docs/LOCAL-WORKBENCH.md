@@ -827,6 +827,39 @@ hash-pinned and its private ACL was checked. Results include an Obsidian link
 for Markdown notes in the corresponding locally imported projection. This is a
 bounded query, not a new public service or cloud deployment.
 
+### First Orion project-source index (2026-11-27)
+
+The `Find Software` job was consulted for existing repository context; its
+dated metadata is not treated as source verification. Orion's own
+`Documents/Coding` directory has 170 eligible top-level folders in the observed
+inventory. A first full scan hit its three-minute limit and returned no count;
+the revised bounded scanner reports completed batches and a project-list hash
+for resumption. Its first five folders contained 1,692 eligible text/code files
+by filename and size. This is an inventory, not a full repository count.
+
+Supervised Orion job `job_ffa8e0b018984ee7a364e9c47be89eb4` staged the first
+five folders without modifying the sources. It produced 1,682 source-linked
+files and excluded 13 that matched possible-secret patterns; other files were
+excluded by names, types, encoding or size. Filters are heuristic and do not
+guarantee removal of secrets. Each staged file carries its original relative
+path and source SHA-256, and the private manifest records its staged hash.
+The directory passed a recursive strict ACL check for 1,685 entries. The
+staging job's project-list hash matched the inventory batch. The scan checks
+individual files during reading; it is not an atomic snapshot of a changing
+tree and does not claim every project file was captured.
+
+Supervised Orion job `job_34163b9b216c434a95aed3533126591f` built a 1,682-file
+FTS index. Its 23,658,496-byte artifact and read helper passed hash and private
+ACL checks. The workbench and a fresh local MCP connection both searched the
+index and read a matching source snapshot; `read_orion_repository_snapshot`
+provides bounded pages. Existing MCP sessions need reload to discover that tool.
+The workbench serves a read button, but that button has not been visually
+exercised. Results are dated untrusted source text, not current Git revisions.
+This is a first batch only: 165 Orion top-level folders, Mac repositories,
+excluded file types and files, documents, and semantic graph links remain
+outside this particular index. The filtering code is preparation for additional
+batches; there is no automatic full-corpus refresh yet.
+
 A live query returned results from job
 `wrk_853bd3ee0f6b486698f71a49034ef4b0` through the workbench and a fresh MCP
 connection. That index has 4,028 Markdown/text files, including 4,026 Markdown

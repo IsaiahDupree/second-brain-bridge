@@ -11,6 +11,7 @@ import { searchArchive, searchArchiveLearnings } from './chat-archive.mjs';
 import { queryOrionSnapshot, readClaudeCodeSnapshot } from './orion-fts.mjs';
 import { searchMemorySnapshot } from './memory-snapshot.mjs';
 import { searchOrionGraph } from './orion-remote-search.mjs';
+import { searchOrionRepositories } from './orion-repository-search.mjs';
 
 const run = promisify(execFile), home = homedir();
 const STOP = new Set('a an and are as at be by can could do for from how i in is it me my of on or our please the this to use want we what when with you your'.split(' '));
@@ -91,6 +92,7 @@ export async function searchSecondBrain(query, limit = 8, { learningRoot } = {})
   const terms = queryTerms(query), count = Math.max(1, Math.min(Number(limit) || 8, 20));
   if (!terms.length) return { query, generated_at: new Date().toISOString(), sources: [], warning: 'No searchable terms.' };
   const graphSearch=searchOrionGraph(terms,count).catch(()=>({id:'orion-graph',label:'Obsidian graph · Orion',type:'orion_remote_fts',status:'unavailable',reason:'orion_query_unavailable',results:[]}));
+  const repoSearch=searchOrionRepositories(terms,count).catch(()=>({id:'orion-repositories',label:'Orion project source · first batch',type:'orion_remote_fts',status:'unavailable',reason:'repository_index_unavailable',results:[]}));
   const resolved = await Promise.all(sources.map(async source => {
     try { return await (source.type === 'spotlight' ? spotlightSearch(source, terms, count) : searchMemorySnapshot(terms, count)); }
     catch (error) { return { id: source.id, label: source.label, type: source.type, status: 'unavailable', reason: error.code || 'search_failed', results: [] }; }
@@ -106,6 +108,7 @@ export async function searchSecondBrain(query, limit = 8, { learningRoot } = {})
   try { resolved.push(await orionSnapshotSearch('claude-code-mac', terms, count)); }
   catch (error) { resolved.push({ id: 'orion-claude-code-mac', label: 'Mac Claude Code sessions · Orion snapshot', type: 'orion_fts_snapshot', status: 'unavailable', reason: error.code || error.message || 'search_failed', results: [] }); }
   resolved.push(await graphSearch);
+  resolved.push(await repoSearch);
   try {
     const archive = await searchArchive(terms.join(' '), count);
     resolved.push(archive);
