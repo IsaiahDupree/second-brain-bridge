@@ -444,15 +444,14 @@ need an Orion-backed retrieval path. The linked sessions still require a
 mounted drive and explicit checked staging. None of these local sessions is
 hosted Claude.ai history.
 
-The existing full local MCP integration test currently fails its separate
-agent-memory assertion because `~/.memory/vault` points to the unmounted
-`/Volumes/My Passport/memory-vault`. Its unavailable status is surfaced by
-search. The focused Mac session workbench and MCP acceptance checks passed.
+The agent-memory vault points to the unmounted `/Volumes/My Passport/memory-vault`.
+The focused Mac session workbench and MCP acceptance checks passed.
 Operational lesson: report skipped source links separately from the worker's
 staged-input counts; an unmounted source is unavailable, not an empty archive.
 This is an evidence-linked project observation, not an automatically promoted
-global rule. The shared learning-candidate writer itself was unavailable while
-its memory-vault target was unmounted.
+global rule. At the time of that observation, the shared learning-candidate
+writer was unavailable while its memory-vault target was unmounted; the later
+offline outbox below addresses that case.
 
 The owner-signed-in Claude.ai account offers an all-conversations export, but
 the export workflow requested an eight-digit email confirmation. A matching
@@ -601,3 +600,34 @@ separate ChatGPT node's archive reader returned its recorded messages through
 the workbench API. The projection remains a manually refreshed snapshot; the
 unmounted linked Claude Code archive, hosted Claude.ai history, most ChatGPT
 transcripts and the rest of the user's documents remain outside it.
+
+### Offline memory recall and learning outbox (2026-11-27)
+
+The existing private bridge index identified by the memory vault's source path
+contains 3,108 notes and was indexed `2026-11-23T00:04:01.239Z`. The source
+drive remains unmounted. `agent/memory-snapshot.mjs` can resolve the existing
+source-path binding without manufacturing a replacement vault, search that
+dated index, and read bounded pages of a snapshot note. Results and the status
+panel explicitly report that the original source is offline; they do not claim
+the snapshot reflects subsequent changes. The workbench API and a newly started
+local MCP client both searched and read real snapshot content. Existing MCP
+clients must reload to discover `read_memory_snapshot_note`.
+
+`agent/learning-access.mjs` writes evidence-linked candidates and reviews to
+an owner-private Mac outbox when the memory vault is missing, with a
+`sync_pending` label. Search, reads and reviews include the outbox. When the
+vault is available, `sync_learning_outbox` or a new learning write copies up
+to 100 pending candidates and reviews into it without replacing existing
+records; the original timestamps are retained and the outbox remains in place.
+No scheduled job was installed, so mounting the drive alone does not run a
+sync. A real candidate from this work was written and read back in the outbox.
+Synchronization and review preservation were verified against real temporary
+directories, including a candidate already present in the destination; the
+actual removable vault has not yet been available for live synchronization.
+All candidates remain unverified until independently assessed.
+
+The previously failing local MCP test's dated-memory assertion now passes
+against the offline snapshot. The archived Claude Code links and hosted
+conversation exports remain unavailable; a prior OpenAI privacy export email
+dated November 14 described a four-day availability period, and no completed
+Claude export email was found in the recent mailbox search.

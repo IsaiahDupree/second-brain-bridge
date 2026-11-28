@@ -2,14 +2,14 @@
 // index refresh, relay contact, or cloud computation is performed here.
 import { createHash } from 'node:crypto';
 import { execFile } from 'node:child_process';
-import { existsSync } from 'node:fs';
 import { lstat, open, realpath, readFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { basename, join, relative, sep } from 'node:path';
 import { promisify } from 'node:util';
-import { searchLearnings } from './learning-store.mjs';
+import { searchSharedLearnings, listSharedLearnings } from './learning-access.mjs';
 import { searchArchive } from './chat-archive.mjs';
 import { queryOrionSnapshot, readClaudeCodeSnapshot } from './orion-fts.mjs';
+import { searchMemorySnapshot } from './memory-snapshot.mjs';
 
 const run = promisify(execFile), home = homedir();
 const STOP = new Set('a an and are as at be by can could do for from how i in is it me my of on or our please the this to use want we what when with you your'.split(' '));
@@ -20,28 +20,6 @@ const sources = [
 ];
 const bookRoot = join(home, 'Documents', 'Software');
 const bookDirectories = ['Trading Knowledge/books', 'Trading Knowledge/strategies', 'Bug-Bounty-Knowledge/books', 'Bug-Bounty-Knowledge/techniques'];
-
-async function snapshotSearch(source, terms, limit) {
-  const root = await realpath(source.path);
-  const path = join(home, 'Library', 'Application Support', 'SecondBrainBridge', createHash('sha256').update(root).digest('hex').slice(0, 20) + '.sqlite');
-  if (!existsSync(path)) return { ...source, status: 'unavailable', reason: 'no_snapshot', results: [] };
-  const file = await lstat(path);
-  if (!file.isFile() || file.isSymbolicLink()) return { id: source.id, label: source.label, type: source.type, status: 'unavailable', reason: 'unsafe_snapshot', results: [] };
-  if (file.size > 32 * 1024 * 1024) return { id: source.id, label: source.label, type: source.type, status: 'unavailable', reason: 'snapshot_exceeds_local_query_limit', results: [] };
-  const { DatabaseSync } = await import('node:sqlite');
-  const db = new DatabaseSync(path, { readOnly: true });
-  try {
-    const indexedAt = db.prepare("SELECT value FROM metadata WHERE key='indexed_at'").get()?.value || null;
-    if (!indexedAt) return { ...source, status: 'unavailable', reason: 'snapshot_uninitialized', results: [] };
-    if (db.prepare('SELECT count(*) AS n FROM notes').get().n > 10000) return { id: source.id, label: source.label, type: source.type, status: 'unavailable', reason: 'snapshot_exceeds_local_query_limit', results: [] };
-    const clauses = terms.map(() => '(lower(title) LIKE ? OR lower(text) LIKE ?)').join(' OR ');
-    const params = terms.flatMap(t => [`%${t}%`, `%${t}%`]);
-    const ranking = terms.map(() => '(CASE WHEN lower(title) LIKE ? THEN 4 ELSE 0 END + CASE WHEN lower(text) LIKE ? THEN 1 ELSE 0 END)').join(' + ');
-    const rows = db.prepare(`SELECT rel,title,mtime,substr(text, max(1,instr(lower(text),?)-100),500) AS snippet FROM notes WHERE ${clauses} ORDER BY (${ranking}) DESC, mtime DESC LIMIT ?`).all(terms[0], ...params, ...params, limit);
-    return { id: source.id, label: source.label, type: source.type, status: 'available', indexed_at: indexedAt,
-      coverage: 'dated_snapshot_not_current_vault', results: rows.map(n => ({ source_id: source.id, path: join(root, n.rel), title: n.title, snippet: n.snippet, observed_mtime: new Date(n.mtime).toISOString(), evidence: 'snapshot' })) };
-  } finally { db.close(); }
-}
 
 async function spotlightSearch(source, terms, limit) {
   const root = await realpath(source.path);
@@ -112,7 +90,7 @@ export async function searchSecondBrain(query, limit = 8, { learningRoot } = {})
   const terms = queryTerms(query), count = Math.max(1, Math.min(Number(limit) || 8, 20));
   if (!terms.length) return { query, generated_at: new Date().toISOString(), sources: [], warning: 'No searchable terms.' };
   const resolved = await Promise.all(sources.map(async source => {
-    try { return await (source.type === 'spotlight' ? spotlightSearch(source, terms, count) : snapshotSearch(source, terms, count)); }
+    try { return await (source.type === 'spotlight' ? spotlightSearch(source, terms, count) : searchMemorySnapshot(terms, count)); }
     catch (error) { return { id: source.id, label: source.label, type: source.type, status: 'unavailable', reason: error.code || 'search_failed', results: [] }; }
   }));
   try { resolved.push(await orionSnapshotSearch('research', terms, count)); }
@@ -133,8 +111,8 @@ export async function searchSecondBrain(query, limit = 8, { learningRoot } = {})
   }
   catch { resolved.push({ id: 'chatgpt-archive', label: 'ChatGPT archive', type: 'private_local_fts', status: 'unavailable', reason: 'archive_unavailable', results: [] }); }
   try {
-    const candidates = await searchLearnings(terms.join(' '), learningRoot, count);
-    resolved.push({ id: 'learning-candidates', label: 'Shared learning candidates', type: 'bounded_local_records', status: 'available', coverage: 'candidate_records_only', results: candidates.map(c => ({ source_id: 'learning-candidates', candidate_id: c.id, path: c.path, title: c.title, snippet: c.lesson, evidence: 'unverified_candidate', recorded_at: c.recorded_at, project: c.project })) });
+    const options={learningRoot},candidates = await searchSharedLearnings(terms.join(' '), options, count),state=await listSharedLearnings(options,1000);
+    resolved.push({ id: 'learning-candidates', label: 'Shared learning candidates', type: 'bounded_local_records', status: 'available', coverage: 'candidate_records_only', vault_available:state.vault_available, pending_count:state.pending_count, results: candidates.map(c => ({ source_id: 'learning-candidates', candidate_id: c.id, path: c.path, title: c.title, snippet: c.lesson, evidence: 'unverified_candidate', recorded_at: c.recorded_at, project: c.project,storage:c.storage,sync_pending:c.sync_pending })) });
   } catch (error) { resolved.push({ id: 'learning-candidates', label: 'Shared learning candidates', status: 'unavailable', reason: error.code || 'search_failed', results: [] }); }
   return { query, generated_at: new Date().toISOString(), sources: resolved, warning: 'Search is incomplete by design; verify sources and freshness before relying on a result.' };
 }
