@@ -151,10 +151,44 @@ first page of a matching conversation; the local stdio MCP exposes paginated
 instructions. The archive's own stats define coverage; a listed title is not a
 transcript, and a search result is not proof of complete account history.
 
+On 2026-11-27 the local ChatArchive service was switched to the isolated
+`/Users/isaiahdupree/Software/chat-archive-brain` checkout at commit `6463307`,
+which limits the server to four concurrent readers instead of blocking all
+requests behind one connection. The original launchd plist was backed up in the
+private ChatArchive directory. The service and workbench health checks passed;
+real authenticated stats, search and learning requests returned 200 together
+with a fourth idle connection open. Unit-level socket checks also verified
+authentication, overload response, and recovery. An earlier live workbench
+request still timed out near its four-second archive deadline under load before
+a later request succeeded. This change does not establish a latency guarantee or
+eliminate all overload timeouts; no full transcript coverage was added.
+
 This is a retrieval connection to an existing index, not a new bulk ingest,
 Claude conversation import, document-wide index, semantic graph, or verification
 of hosted ChatGPT or Claude access. Bulk indexing remains on Orion and no cloud
 model or upload is used. A local MCP client must reload for the added tool.
+
+### Archive reader concurrency (2026-11-27)
+
+The ChatArchive API previously served one connection at a time, allowing an
+idle client to delay all other readers. ChatArchive commit `6463307` permits
+four simultaneous readers, keeps each SQLite connection read-only, and returns
+HTTP 503 when all four slots are occupied. A real loopback-socket test verified
+that an incomplete request does not prevent a health request, protected data
+still requires the bearer token, an invalid Host is rejected, saturation is
+bounded, and the service recovers when slow clients disconnect.
+
+The local `com.isaiah.chat-archive` LaunchAgent now runs the isolated checkout
+`/Users/isaiahdupree/Software/chat-archive-brain` at that commit. The previous
+LaunchAgent configuration is retained privately in the ChatArchive application
+support directory as `launchagent-before-bounded-readers-*.plist`. The other
+checkout has unrelated, uncommitted work and was not modified. A live check with
+one incomplete connection and three parallel authenticated reads returned 200
+for all three; the slowest took 3.814 seconds. The workbench learning endpoint
+also returned real candidates after the change. One earlier workbench request
+still timed out at its four-second limit, so this is not proof that all requests
+will meet that deadline under load. The result does not change archive coverage
+or demonstrate access to missing transcripts.
 
 ## Claude Code session adapter (2026-11-27)
 
