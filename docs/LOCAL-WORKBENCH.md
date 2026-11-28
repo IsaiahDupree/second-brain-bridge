@@ -821,3 +821,32 @@ OpenAI documents JSON conversation data in exported archives and Anthropic
 states that personal exports include conversation data but not originally
 uploaded files. Vendor formats and actual account coverage require inspection
 of the owner's real exports when available.
+
+### Reviewable source pointers for archive learnings (2026-11-27)
+
+A selected ChatGPT archive candidate can now be saved for review from the
+workbench or a fresh local MCP connection. The bridge re-queries the exact
+conversation, message, kind and character offset, then writes a private
+content-addressed evidence receipt containing those identifiers, source and
+coverage labels, role and an excerpt SHA-256. It does not copy the excerpt
+text into the shared candidate or the receipt. The shared record remains an
+unverified candidate and points to the receipt and source conversation; a
+matching receipt is not proof of the underlying claim. Sequential saves of the
+same source pointer reuse the existing candidate.
+
+The `check_chatgpt_learning_source` tool and workbench check re-fetch the
+source and compare the excerpt hash and source metadata to the saved receipt.
+A real Obsidian-related archive excerpt was saved and read back through a fresh
+MCP connection; its source check matched. Its original archive coverage is
+`excerpt`, and the memory drive was offline, so the candidate is in the private
+Mac outbox pending synchronization. A real temporary-directory integration test
+also checked save, deduplication, review, same-origin write protection and
+rejection of a modified receipt. The live workbench API source check passed;
+on-screen button interactions were not verified in this pass.
+
+Evidence receipts currently remain in the private Mac support directory even
+when candidate records sync to the memory vault. Other agents need the Mac
+bridge to inspect those receipts; independent recovery or replication of the
+receipts to Orion/the removable vault remains outstanding. Matching a source
+hash verifies excerpt identity only; a reviewer must still assess context and
+truth, and no global rule is automatically promoted.

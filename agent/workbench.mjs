@@ -13,6 +13,7 @@ import { searchSecondBrain, getKnowledgeNote, getClaudeCodeSession } from './fed
 import { readArchiveConversation, searchArchiveLearnings } from './chat-archive.mjs';
 import { memorySnapshotStatus, readMemorySnapshotNote } from './memory-snapshot.mjs';
 import { startLearningSync } from './auto-learning-sync.mjs';
+import { saveArchiveLearning, checkArchiveLearningSource } from './archive-learning-review.mjs';
 
 const home = homedir();
 let learningSync = null;
@@ -62,7 +63,7 @@ export async function snapshot() {
     ], limitations: ['Index timestamps describe snapshots, not current vault coverage.', 'This view does not refresh indexes, execute skills, or verify remote agents.'] };
 }
 
-export function createWorkbench({ learningRoot } = {}) {
+export function createWorkbench({ learningRoot, evidenceRoot } = {}) {
   const token = randomBytes(32).toString('hex');
   return createServer(async (req, res) => {
     const host = String(req.headers.host || '').toLowerCase();
@@ -75,12 +76,12 @@ export function createWorkbench({ learningRoot } = {}) {
     const headers = { 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', 'Content-Security-Policy': "default-src 'self'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'self'; frame-ancestors 'none'", 'Referrer-Policy': 'no-referrer' };
     try {
       if (post) {
-        if (!['/api/learnings', '/api/learning-reviews','/api/learning-sync'].includes(url.pathname)) { res.writeHead(404, headers); return res.end(); }
+        if (!['/api/learnings', '/api/learning-reviews','/api/learning-sync','/api/chatgpt-learning-candidate'].includes(url.pathname)) { res.writeHead(404, headers); return res.end(); }
         let body = '';
         for await (const chunk of req) { body += chunk; if (Buffer.byteLength(body) > 16384) { res.writeHead(413, headers); return res.end(); } }
         try {
           const input = JSON.parse(body);
-          const result = url.pathname === '/api/learnings' ? await recordSharedLearning(input, {learningRoot}) : url.pathname === '/api/learning-reviews' ? await reviewSharedLearning(input, {learningRoot}) : await syncLearningOutbox({learningRoot});
+          const result = url.pathname === '/api/learnings' ? await recordSharedLearning(input, {learningRoot}) : url.pathname === '/api/learning-reviews' ? await reviewSharedLearning(input, {learningRoot}) : url.pathname === '/api/chatgpt-learning-candidate' ? await saveArchiveLearning(input,{learningOptions:{learningRoot},evidenceRoot}) : await syncLearningOutbox({learningRoot});
           res.writeHead(200, { ...headers, 'Content-Type': 'application/json' }); return res.end(JSON.stringify(result));
         } catch { res.writeHead(400, { ...headers, 'Content-Type': 'application/json' }); return res.end(JSON.stringify({ error: 'Invalid record or evidence; check the required fields and local file paths.' })); }
       }
@@ -94,6 +95,7 @@ export function createWorkbench({ learningRoot } = {}) {
       if (url.pathname === '/api/search') { const data = await searchSecondBrain((url.searchParams.get('q') || '').slice(0, 300)); res.writeHead(200, { ...headers, 'Content-Type': 'application/json' }); return res.end(JSON.stringify(data)); }
       if (url.pathname === '/api/chatgpt-conversation') { const data = await readArchiveConversation(url.searchParams.get('id') || '', { limit: 10, offset: Number(url.searchParams.get('offset') || 0), branch: url.searchParams.get('branch') || 'current' }); res.writeHead(200, { ...headers, 'Content-Type': 'application/json' }); return res.end(JSON.stringify(data)); }
       if (url.pathname === '/api/chatgpt-learnings') { const data = await searchArchiveLearnings((url.searchParams.get('q') || '').slice(0,300),{limit:10,offset:Number(url.searchParams.get('offset') || 0)}); res.writeHead(200, { ...headers, 'Content-Type': 'application/json' }); return res.end(JSON.stringify(data)); }
+      if (url.pathname === '/api/chatgpt-learning-check') { const data = await checkArchiveLearningSource(url.searchParams.get('id') || '',{learningOptions:{learningRoot},evidenceRoot}); res.writeHead(200, { ...headers, 'Content-Type': 'application/json' }); return res.end(JSON.stringify(data)); }
       if (url.pathname === '/api/claude-code-session') { const data = await getClaudeCodeSession(url.searchParams.get('id') || '', Number(url.searchParams.get('offset') || 0), 10000); res.writeHead(200, { ...headers, 'Content-Type': 'application/json' }); return res.end(JSON.stringify(data)); }
       if (url.pathname === '/api/memory-snapshot-note') { const data = await readMemorySnapshotNote(url.searchParams.get('path') || '', Number(url.searchParams.get('offset') || 0), 10000); res.writeHead(200, { ...headers, 'Content-Type': 'application/json' }); return res.end(JSON.stringify(data)); }
       if (url.pathname === '/api/note') { const note = await getKnowledgeNote(url.searchParams.get('source_id'), url.searchParams.get('path')); res.writeHead(200, { ...headers, 'Content-Type': 'application/json' }); return res.end(JSON.stringify(note)); }
