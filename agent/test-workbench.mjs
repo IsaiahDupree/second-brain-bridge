@@ -7,6 +7,7 @@ import { request } from 'node:http';
 import { catalogSkills, searchSkills } from './skill-catalog.mjs';
 import { createWorkbench, vaultStatus } from './workbench.mjs';
 import { getKnowledgeNote, searchSecondBrain } from './federated-search.mjs';
+import { searchCurrent } from './current-search.mjs';
 import { recordLearning, getLearning } from './learning-store.mjs';
 
 test('catalog reports missing roots, deduplicates aliases and ranks full task matches', async () => {
@@ -40,6 +41,17 @@ test('unavailable vault is explicit and does not create an index', async () => {
   assert.equal(result.available, false); assert.equal(result.index, null);
 });
 
+test('search falls back to the MCP implementation if the workbench is unavailable', async () => {
+  const server = createWorkbench();
+  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+  const root = `http://127.0.0.1:${server.address().port}`;
+  await new Promise(resolve => server.close(resolve));
+  const result = await searchCurrent('second brain architecture', 1, {root});
+  assert.equal(result.search_transport, 'local_mcp_fallback');
+  assert.match(result.transport_warning, /reconnection/);
+  assert.ok(result.sources.some(source => source.id === 'research'));
+});
+
 test('note reader rejects a real Markdown file outside the selected vault', async () => {
   const dir = await mkdtemp(join(tmpdir(), 'brain-outside-'));
   try {
@@ -68,6 +80,12 @@ test('loopback workbench serves live catalog and rejects hostile hosts and write
   try {
     const base = `http://127.0.0.1:${server.address().port}`;
     const health = await fetch(base + '/api/health'); assert.equal((await health.json()).ok, true);
+    assert.equal((await fetch(base + '/api/search?q=test&limit=21')).status, 400);
+    const proxied = await searchCurrent('second brain architecture', 1, {root:base, repositoryScope:'all'});
+    assert.equal(proxied.search_transport, 'local_workbench');
+    assert.ok(proxied.sources.some(source => source.id === 'research'));
+    assert.ok(proxied.sources.every(source => !Array.isArray(source.results) || source.results.length <= 1));
+    await assert.rejects(() => searchCurrent('test', 1, {root:'http://localhost:8842'}), /Invalid workbench endpoint/);
     const html = await fetch(base + '/'); assert.match(await html.text(), /Second Brain Workbench/);
     const status = await (await fetch(base + '/api/status')).json();
     assert.equal(status.sources.length, 2); assert.ok(status.catalog.count > 0);

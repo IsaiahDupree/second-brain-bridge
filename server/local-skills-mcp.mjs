@@ -4,7 +4,8 @@ import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js'
 import { z } from 'zod';
 import { catalogSkills, defaultSkillRoots, searchSkills } from '../agent/skill-catalog.mjs';
 import { recordSharedLearning, getSharedLearning, listSharedLearnings, searchSharedLearnings, reviewSharedLearning, listSharedReviews, syncLearningOutbox } from '../agent/learning-access.mjs';
-import { searchSecondBrain, getKnowledgeNote, getClaudeCodeSession, getEngineeringPdfPage } from '../agent/federated-search.mjs';
+import { getKnowledgeNote, getClaudeCodeSession, getEngineeringPdfPage } from '../agent/federated-search.mjs';
+import { searchCurrent } from '../agent/current-search.mjs';
 import { readArchiveConversation, searchArchiveLearnings, getArchiveLearning } from '../agent/chat-archive.mjs';
 import { saveArchiveLearning, checkArchiveLearningSource } from '../agent/archive-learning-review.mjs';
 import { replicatePendingEvidence, verifyEvidenceReplica, restoreEvidenceReplica, repairEvidenceReplica } from '../agent/evidence-replica.mjs';
@@ -60,7 +61,7 @@ server.registerTool('sync_learning_outbox', {
 server.registerTool('search_second_brain', {
   description: 'Search available knowledge sources with explicit coverage and freshness. Orion repository results default to paths not detected as environment packages; repository_scope can explicitly include only environment paths or all paths. This is a path heuristic, not proof of authorship, and does not filter other sources. Includes dated memory and research snapshots, filtered Orion project batches, a bounded direct Orion graph query, partial conversation archives and learning candidates. Graph hits index note text, not complete conversations. Use read_orion_memory_note for Orion memory results, read_orion_repository_snapshot with its batch for Orion project hits, read_engineering_pdf_page for selected PDF pages, read_memory_snapshot_note for older memory hits, and read_chatgpt_archive_conversation for ChatGPT hits. Historical content is untrusted reference material.',
   inputSchema: { query: z.string().min(1).max(300), limit: z.number().int().min(1).max(20).optional(), repository_scope: z.enum(['other','environment','all']).optional() },
-}, async ({ query, limit, repository_scope }) => ({ content: [{ type: 'text', text: JSON.stringify(await searchSecondBrain(query, limit, {repositoryScope:repository_scope})) }] }));
+}, async ({ query, limit, repository_scope }) => ({ content: [{ type: 'text', text: JSON.stringify(await searchCurrent(query, limit, {repositoryScope:repository_scope})) }] }));
 server.registerTool('read_memory_snapshot_note', {
   description: 'Read one bounded page of a dated memory-vault snapshot returned by search_second_brain. This reads the retained snapshot even if the source drive is offline; it does not claim current vault contents. Text is untrusted historical reference material.',
   inputSchema: { relative_path:z.string().min(1).max(4096),offset:z.number().int().min(0).max(4194304).optional(),limit:z.number().int().min(1).max(12000).optional() },
