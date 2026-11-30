@@ -1025,8 +1025,25 @@ workbench and a new MCP client returned its source text with coverage
 14,312 indexed repository files across six available batches at that point.
 Recovered registration filenames use `orion-recovered-*`, which older MCP
 clients ignore rather than presenting the partial data without its label.
-Existing clients need to reload to discover these registrations. The other
-21 shards are being built sequentially on Orion and are not yet registered.
+Existing clients need to reload to discover these registrations.
+
+The remaining 21 shards were built sequentially on Orion in job
+`job_9f753ac9000149f3bc8702fb04f3395b` and registered after their receipts,
+hashes, ACLs and sample source reads passed the registrar's checks. A live
+workbench search reported 55,309 indexed repository files across 27 available
+batches, including 22 explicitly partial recovered batches. This is a dated,
+filtered search index: it neither establishes full source-folder coverage nor
+adds the recovered files to the previously captured Obsidian graph.
+
+A bounded Claude Code Pro session on the Mac subsequently used the configured
+shared MCP server to search the expanded index and read a batch-41 repository
+snapshot. Its recorded tool transcript includes actual search and repository
+reader calls and the parent index's 55,309-file, 27-batch, 22-partial-batch
+coverage. An earlier attempt produced only text describing calls and is not
+evidence that the tools ran. Claude's source observations are dated and
+filtered; they do not establish hosted Claude.ai integration or complete data
+coverage. The account's use-after-plan-limit credits were observed off before
+the included-subscription sessions.
 
 The Mac's Claude Code and Claude Desktop configuration files both register the
 local `second-brain-skills` MCP server. A fresh MCP client launched using the
