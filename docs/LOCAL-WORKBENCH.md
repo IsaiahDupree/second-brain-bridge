@@ -1423,8 +1423,7 @@ button and the local MCP `read_engineering_pdf_page` tool return the source
 path, PDF hash, page number, extraction status and bounded extracted text.
 A fresh MCP connection and the live workbench returned a matching telemetry
 page; the read button was also exercised in the actual UI. Existing MCP
-clients must reload to discover the new tool. These pages have not yet been
-added to the Obsidian graph.
+clients must reload to discover the new tool.
 
 The next repository stage (folder indices 106–110) selected and indexed 115
 files in jobs `job_9321e48ebab04a1eaeed4cb4fd480c71` and
@@ -1433,3 +1432,16 @@ reported 70,112 repository records across 31 available batches. The current
 Obsidian overview and folder browser predate that batch and still represent
 69,997 records; the remaining folders and recovered partial shards do not
 establish complete corpus coverage.
+
+The compact Obsidian overview now also contains a verified projection of
+those six documents: one collection hub, six document nodes and 27 page
+nodes. `scripts/add_pdf_graph_projection.py` checks the registered index,
+source manifest, original overview archive, page sequence and existing graph
+before adding links. The edges represent documented page membership rather
+than inferred semantic relationships. Page nodes link to the workbench's
+`?pdf=` reader; a page node was opened in Obsidian and its link was verified
+in the actual browser. The node-status panel showed 4,144 Markdown notes,
+including six PDF document notes and 27 PDF page notes. It separately reports
+that the 69,997 repository-file notes from the earlier Orion projection are
+omitted from this compact vault. Graph filters affect the nodes visible on
+screen. The newer 70,112-record index is not yet reflected in that graph.
