@@ -36,13 +36,19 @@ export async function reviewLearning(input, root = defaultLearningRoot()) {
   return { ...record, path, duplicate: false };
 }
 
-async function readReview(path) {
-  const info = await lstat(path);
-  if (!info.isFile() || info.isSymbolicLink() || info.size > 16384) throw new Error('Invalid review file');
-  const record = JSON.parse(await readFile(path, 'utf8'));
+export function parseReviewRecord(content) {
+  const record = JSON.parse(content);
   const { id, reviewed_at, candidate_id, disposition, reviewer, rationale, evidence } = record;
   const expected = createHash('sha256').update(JSON.stringify({ candidate_id, disposition, reviewer, rationale, evidence })).digest('hex').slice(0, 24);
   if (!idPattern.test(id || '') || id !== expected || !reviewed_at || !idPattern.test(candidate_id || '')) throw new Error('Review integrity check failed');
+  return record;
+}
+
+async function readReview(path) {
+  const info = await lstat(path);
+  if (!info.isFile() || info.isSymbolicLink() || info.size > 16384) throw new Error('Invalid review file');
+  const record=parseReviewRecord(await readFile(path,'utf8'));
+  if(!path.endsWith('/'+record.id+'.json'))throw new Error('Review filename mismatch');
   return { ...record, path };
 }
 

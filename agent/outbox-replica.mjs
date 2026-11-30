@@ -2,11 +2,11 @@
 // A remote copy is a backup, not a promotion or proof of a learning's truth.
 import {createHash} from 'node:crypto';
 import {spawn} from 'node:child_process';
-import {lstat, mkdir, mkdtemp, readFile, readdir, rm} from 'node:fs/promises';
+import {lstat, mkdir, mkdtemp, readFile, readdir, realpath, rm} from 'node:fs/promises';
 import {homedir} from 'node:os';
 import {basename, dirname, join} from 'node:path';
-import {getLearning, listLearnings} from './learning-store.mjs';
-import {listReviews} from './learning-review.mjs';
+import {defaultLearningRoot,getLearning,parseLearningRecord} from './learning-store.mjs';
+import {listReviews,parseReviewRecord} from './learning-review.mjs';
 import {createRecord} from './atomic-record.mjs';
 
 const base=join(homedir(),'Library','Application Support','SecondBrainBridge');
@@ -48,26 +48,38 @@ function invoke(request){
   });
 }
 
-export async function inventoryOutbox(){
-  await privateDir(base);
-  try{await privateDir(join(base,'learning-outbox'))}catch(e){if(e.code==='ENOENT')return [];throw e}
-  try{await privateDir(outbox)}catch(e){if(e.code==='ENOENT')return [];throw e}
-  const records=await listLearnings(outbox,1000),entries=[];
-  for(const candidate of records){
-    const raw=await privateBytes(candidate.path);await getLearning(candidate.id,outbox);
-    entries.push({key:`candidate-${candidate.id}-${hash(raw)}`,raw});
-    for(const review of await listReviews(candidate.id,outbox)){
-      const body=await privateBytes(review.path);
-      entries.push({key:`review-${review.id}-${hash(body)}`,raw:body});
-    }
+async function inventoryRoot(root){
+  const entries=[],names=(await readdir(root)).filter(n=>/^[a-f0-9]{24}\.md$/.test(n)).sort();
+  if(names.length>1000)throw new Error('Learning inventory exceeds limit');
+  for(const name of names){
+    const id=name.slice(0,24),raw=await privateBytes(join(root,name));parseLearningRecord(id,raw.toString('utf8'));
+    entries.push({key:`candidate-${id}-${hash(raw)}`,raw});
   }
+  const reviews=join(root,'.reviews');let reviewNames=[];
+  try{await privateDir(reviews);reviewNames=(await readdir(reviews)).filter(n=>/^[a-f0-9]{24}\.json$/.test(n)).sort()}catch(e){if(e.code!=='ENOENT')throw e}
+  if(reviewNames.length>1000)throw new Error('Review inventory exceeds limit');
+  for(const name of reviewNames){const raw=await privateBytes(join(reviews,name)),review=parseReviewRecord(raw.toString('utf8'));if(review.id!==name.slice(0,24))throw new Error('Review filename mismatch');entries.push({key:`review-${review.id}-${hash(raw)}`,raw})}
   if(entries.length>2000)throw new Error('Backup inventory exceeds limit');
   return entries;
 }
 
+export async function inventorySharedLearningBackups(){
+  await privateDir(base);
+  let outboxEntries=[],vaultEntries=[],vaultAvailable=false;
+  let outboxExists=false;
+  try{await privateDir(join(base,'learning-outbox'));await privateDir(outbox);outboxExists=true}catch(e){if(e.code!=='ENOENT')throw e}
+  if(outboxExists)outboxEntries=await inventoryRoot(outbox);
+  let resolved;
+  try{resolved=await realpath(defaultLearningRoot())}catch(e){if(e.code!=='ENOENT')throw e}
+  if(resolved){await privateDir(resolved);vaultEntries=await inventoryRoot(resolved);vaultAvailable=true}
+  const entries=[...new Map([...outboxEntries,...vaultEntries].map(item=>[item.key,item])).values()];
+  if(entries.length>2000)throw new Error('Backup inventory exceeds limit');
+  return {entries,vault_available:vaultAvailable,outbox_records:outboxEntries.length,vault_records:vaultEntries.length};
+}
+
 export async function replicateOutbox(limit=10){
   if(!Number.isSafeInteger(limit)||limit<1||limit>20)throw new Error('Invalid backup limit');
-  const entries=await inventoryOutbox();await privateDir(ackRoot,true);
+  const inventory=await inventorySharedLearningBackups(),entries=inventory.entries;await privateDir(ackRoot,true);
   const names=new Set(await readdir(ackRoot));let copied=0,pending=0;
   for(const item of entries){
     if(names.has(item.key)){
@@ -82,7 +94,7 @@ export async function replicateOutbox(limit=10){
     if(!(await privateBytes(join(ackRoot,item.key))).equals(ack))throw new Error('Invalid backup acknowledgement');
     copied++;
   }
-  return {total:entries.length,copied,pending};
+  return {total:entries.length,copied,pending,vault_available:inventory.vault_available,outbox_records:inventory.outbox_records,vault_records:inventory.vault_records};
 }
 
 export async function verifyOutboxReplica(key){

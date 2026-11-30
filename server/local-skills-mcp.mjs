@@ -94,11 +94,15 @@ server.registerTool('replicate_pending_learning_evidence', {
 },async ({limit})=>({content:[{type:'text',text:JSON.stringify(await replicatePendingEvidence(limit))}]}));
 const outboxBackupKey=z.string().regex(/^(candidate|review)-[a-f0-9]{24}-[a-f0-9]{64}$/);
 server.registerTool('backup_learning_outbox', {
-  description:'Copy up to 20 validated learning candidates and reviews from the private Mac outbox to private Orion storage. These records include their learning text; a backup is not a verified fact.',
+  description:'Copy up to 20 validated learning candidates and reviews from the private Mac outbox and available memory vault to private Orion storage. These records include their learning text; a backup is not a verified fact.',
+  inputSchema:{limit:z.number().int().min(1).max(20).optional()},
+},async ({limit})=>({content:[{type:'text',text:JSON.stringify(await replicateOutbox(limit))}]}));
+server.registerTool('backup_shared_learnings', {
+  description:'Copy up to 20 validated learning candidates and reviews from the available memory vault and Mac outbox to private Orion storage. The backup contains learning text and does not verify its truth.',
   inputSchema:{limit:z.number().int().min(1).max(20).optional()},
 },async ({limit})=>({content:[{type:'text',text:JSON.stringify(await replicateOutbox(limit))}]}));
 server.registerTool('list_learning_outbox_backups', {
-  description:'List candidate and review backup identifiers on Orion. Listing alone does not verify the contents.',inputSchema:{},
+  description:'List candidate and review backup identifiers from the outbox or memory vault on Orion. Listing alone does not verify the contents.',inputSchema:{},
 },async()=>({content:[{type:'text',text:JSON.stringify({keys:await listOutboxReplicas()})}]}));
 server.registerTool('verify_learning_outbox_backup', {
   description:'Check the integrity of one private Orion learning-outbox backup; this does not establish the truth of its content.',inputSchema:{key:outboxBackupKey},

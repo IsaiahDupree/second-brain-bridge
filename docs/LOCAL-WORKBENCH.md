@@ -919,8 +919,15 @@ it does not establish that the volume watcher detected this particular remount.
 The running workbench later reported the vault available with 21 outbox records
 already present and no remaining work; this later check is not evidence that it
 performed the earlier copying automatically.
-The current Orion outbox backup does not automatically copy candidates created
-directly in the mounted memory vault; those need a separate verified backup path.
+The Orion learning-record backup now also inventories the mounted vault, so
+new candidates written there are included alongside offline outbox records.
+An actual vault-only candidate was verified on Orion and restored byte for byte
+into an isolated test directory. A second candidate created through the
+workbench was automatically copied and verified. At that check, 43 unique
+candidate/review records were backed up and none were pending. This covers the
+shared-learning records, not the entire memory vault or their arbitrary source
+files. Inventory reads and validates each record once rather than rescanning the
+review directory for every candidate.
 
 The live vault contains a full 2026-11-08 capture of the saved
 [Ryven article](https://x.com/imryven/status/2115046979659055476), which names

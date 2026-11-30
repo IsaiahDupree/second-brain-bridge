@@ -44,19 +44,23 @@ export async function recordLearning(candidate, root = defaultLearningRoot()) {
   return { ...record, path, duplicate: false };
 }
 
-export async function getLearning(id, root = defaultLearningRoot()) {
+export function parseLearningRecord(id, content) {
   if (!ID.test(id)) throw new Error('Invalid learning id');
-  const dir = await rootDirectory(root, false), path = join(dir, `${id}.md`);
-  const stat = await lstat(path);
-  if (!stat.isFile() || stat.isSymbolicLink() || stat.size > 32768) throw new Error('Invalid learning record');
-  const content = await readFile(path, 'utf8');
   const payload = content.match(/\n```json\n([\s\S]*?)\n```\n$/)?.[1];
   if (!payload) throw new Error('Malformed learning record');
   const record = JSON.parse(payload);
   if (record.id !== id || record.status !== 'candidate') throw new Error('Invalid learning record');
   const expected = createHash('sha256').update(JSON.stringify(normalize(record))).digest('hex').slice(0, 24);
   if (expected !== id) throw new Error('Learning record content does not match its id');
-  return { ...record, path };
+  return record;
+}
+
+export async function getLearning(id, root = defaultLearningRoot()) {
+  if (!ID.test(id)) throw new Error('Invalid learning id');
+  const dir = await rootDirectory(root, false), path = join(dir, `${id}.md`);
+  const stat = await lstat(path);
+  if (!stat.isFile() || stat.isSymbolicLink() || stat.size > 32768) throw new Error('Invalid learning record');
+  return { ...parseLearningRecord(id,await readFile(path, 'utf8')), path };
 }
 
 export async function listLearnings(root = defaultLearningRoot(), limit = 50) {
