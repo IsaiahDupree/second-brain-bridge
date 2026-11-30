@@ -24,6 +24,11 @@ MAX_FILE=512*1024
 MAX_VISITED=500000
 
 
+def is_environment_directory(name:str)->bool:
+    """Recognize common named environments; this is not a complete classifier."""
+    return name.casefold().startswith('venv_')
+
+
 def inventory(root:Path,timeout=180,start=0,max_projects=25):
     if not root.is_absolute() or root.is_symlink() or not root.is_dir() or root.resolve(strict=True)!=root:
         raise ValueError('source root must be an absolute real directory')
@@ -43,7 +48,7 @@ def inventory(root:Path,timeout=180,start=0,max_projects=25):
             for name in dirs:
                 path=base/name
                 if path.relative_to(root).as_posix() in EXCLUDED_RELATIVE:local['excluded_runtime_directories']+=1
-                elif name.startswith('.') or name.casefold() in EXCLUDED_DIRS or path.is_symlink():local['excluded_directories']+=1
+                elif name.startswith('.') or name.casefold() in EXCLUDED_DIRS or is_environment_directory(name) or path.is_symlink():local['excluded_directories']+=1
                 else:kept.append(name)
             dirs[:]=kept
             for name in files:

@@ -14,7 +14,7 @@ import re
 import stat
 import time
 
-from inventory_repository_corpus import EXTENSIONS, EXCLUDED_DIRS, EXCLUDED_RELATIVE, MAX_FILE, SENSITIVE
+from inventory_repository_corpus import EXTENSIONS, EXCLUDED_DIRS, EXCLUDED_RELATIVE, MAX_FILE, SENSITIVE, is_environment_directory
 
 MAX_FILES=50000
 MAX_BYTES=2*1024**3
@@ -45,7 +45,7 @@ def stage(source:Path,destination:Path,timeout=1800,start=0,max_projects=25):
             path=base/name
             if base==source and name not in selected:counters['outside_batch']+=1
             elif path.relative_to(source).as_posix() in EXCLUDED_RELATIVE:counters['excluded_runtime_directories']+=1
-            elif name.startswith('.') or name.casefold() in EXCLUDED_DIRS or SECRET_PATH.search(name) or path.is_symlink():counters['excluded_directories']+=1
+            elif name.startswith('.') or name.casefold() in EXCLUDED_DIRS or is_environment_directory(name) or SECRET_PATH.search(name) or path.is_symlink():counters['excluded_directories']+=1
             else:kept.append(name)
         dirs[:]=kept
         if base==source and start>0:files=[]

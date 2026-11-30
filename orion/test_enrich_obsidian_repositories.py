@@ -123,6 +123,11 @@ class RepositoryGraphTest(unittest.TestCase):
         result = self.make(self.root / 'legacy.tar.gz')
         self.assertEqual(result['counts']['repository_file_nodes'], 2)
 
+    def test_new_environment_filtered_stage_is_graph_compatible(self):
+        (self.snapshots/'repository-batch0-8e7a05f7').rename(self.snapshots/'repository-batch0-85fa3d3b')
+        result = self.make(self.root/'new-stage.tar.gz')
+        self.assertEqual(result['counts']['repository_file_nodes'],2)
+
     def test_source_path_validation(self):
         for path in ('../outside.md', '/absolute.md', 'folder/../escape.md', 'x\\y.md', 'x\x00y'):
             self.assertFalse(valid_source_path(path))

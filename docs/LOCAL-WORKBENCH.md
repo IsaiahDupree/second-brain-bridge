@@ -1100,6 +1100,34 @@ It describes the November 29 local MCP search, source read and candidate write;
 it is not a live health check or proof that future sessions use the service.
 Hosted Claude remains separately unverified.
 
+### Continuing Orion source coverage (2026-11-29)
+
+The current top-level Orion coding-folder inventory still matches the pinned
+170-folder inventory. The earlier registered batches covered folders 0–65;
+the interrupted 66–90 stage is partial. Folders 91–169 had not yet been
+staged in those batches. Staging and inventory now skip names beginning with
+`venv_` as well as the previous exact environment-directory exclusions. This
+prevents a known source of dependency noise in new scans; it is a heuristic
+and does not alter already-registered snapshots or source files.
+
+The first new five-folder stage was started on Orion as
+`job_5e4b97a02f2742e0bfaff9ae745aa039`, using the pinned
+`repository-stage-85fa3d3b731e.pyz` builder. It completed with 9,981 eligible
+files and a private, hash-checked manifest; 186 possible-secret files and
+other excluded paths were skipped by heuristic filters. Orion index job
+`job_5ef157496dc34888a094ca6a87526d38` indexed the 9,981 files without UTF-8
+replacements. Registration verified the job receipts, source inventory, ACLs,
+artifact hashes and a separate query. Live shared search and the workbench
+reported 65,290 indexed repository records across 28 available batches; a
+batch-91 result was read with its dated filtered-coverage label. This does not
+mean all source files or the earlier interrupted folders are complete. Folders
+96–169 remain outside these registered stages. The compact Obsidian graph and
+folder browser predate batch 91 and have not yet been refreshed for it.
+Recent mailbox search found the old expired Claude confirmation and an older
+OpenAI privacy report, but no completed recent conversation export. A bounded
+Spotlight query on the external drive did not complete, so it does not establish
+whether an export exists there.
+
 A bounded Claude Code Pro session on the Mac subsequently used the configured
 shared MCP server to search the expanded index and read a batch-41 repository
 snapshot. Its recorded tool transcript includes actual search and repository

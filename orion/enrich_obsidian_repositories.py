@@ -98,7 +98,7 @@ def checked_batch(root: Path, registration: dict):
     manifest_hash = registration.get('stage_manifest_sha256')
     if not isinstance(manifest_hash, str) or not HEX.fullmatch(manifest_hash):
         raise ValueError('invalid manifest pin')
-    candidates = [root / f'repository-batch{batch}-{version}' / 'manifest.json' for version in ('e48fbc5b', '8e7a05f7', 'recovered')]
+    candidates = [root / f'repository-batch{batch}-{version}' / 'manifest.json' for version in ('e48fbc5b', '8e7a05f7', '85fa3d3b', 'recovered')]
     matches = [p for p in candidates if p.is_file() and not p.is_symlink() and p.stat().st_size <= MAX_MANIFEST and sha(p) == manifest_hash]
     if len(matches) != 1:
         raise ValueError('expected exactly one pinned stage manifest')

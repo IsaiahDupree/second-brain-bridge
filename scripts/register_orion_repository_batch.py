@@ -17,7 +17,8 @@ WINDOWS='C:\\Users\\Isaia\\AppData\\Local\\SecondBrainOrion\\private\\claude-ind
 CHECKER='C:\\orion\\releases\\orion-control-plane-everreach-native-20261127\\workers\\check_private_acl.ps1'
 CHECKER_HASH='89d3f3eb1fc188b8f0458abf73a9546ba6451e1e24f9de27f091762a5738ff5a'
 STAGE_BUNDLES={'repository-stage-e48fbc5b6d1a.pyz':'e48fbc5b6d1a9f03c02e2918cf75c7dfbcd5220bb2d8f953abdee68c11758e9b',
-               'repository-stage-8e7a05f7aee2.pyz':'8e7a05f7aee2967fb97ec367270128308f55529f543cf88a0781204ba332d66f'}
+               'repository-stage-8e7a05f7aee2.pyz':'8e7a05f7aee2967fb97ec367270128308f55529f543cf88a0781204ba332d66f',
+               'repository-stage-85fa3d3b731e.pyz':'85fa3d3b731e182f07b7cf130d914e47ca4472a2c2d3e8e02c69c16785fda7a4'}
 BUILDER_HASH='a896a94ab221ff817c02aff3cfaedb5ebbf2b6438fbc733e2330fff314473cbf'
 QUERY_HASH='6bc819fd6e7769c6ddd0e5ccbf3d6e530f11ab60630ac23ae92551f431823c0c'
 
