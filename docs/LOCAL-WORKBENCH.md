@@ -1360,3 +1360,42 @@ The runner was copied to Orion and its hash and ACL checked. Prompt path,
 symlink, byte and size checks passed, but the revised runner has not yet been
 used for an actual model call, so model-side full-context delivery is not
 verified.
+
+### Refreshed Orion graph and folder browser (2026-11-30)
+
+The filtered stage for folder indices 101–105 selected 1,175 files in
+`job_7b86108049984f12be3d2b50bd9aa70e`; index job
+`job_45ac11ffaf6c495fafb0181e36f13b17` completed without UTF-8 replacements.
+The registrar checked the job receipts, inventory, hashes and ACLs. A fresh
+shared query reported 69,997 repository records across 30 available batches.
+This includes 22 recovered partial shards, excluded paths are not indexed,
+and folder indices 106–169 remain outside the registered stages.
+
+The first graph rebuild failed because the deployed projection bundle
+predated support for the current staging directory name.
+`orion/prepare_repository_projection_builder.py` now packages the current
+source deterministically. Its new bundle was pinned, ACL-checked, and used in
+Orion job `job_f0c0c58b307c470a82b8c7919ffa6d5e`. That job produced a full
+projection containing 69,997 repository-file notes and 83 folder hubs, plus
+the existing conversation, memory and research projection. The full archive
+hash is `949e8b26e8d3227397bff3e5bcdeed5c44c78835dd677fe58538aa79c8c2db90`.
+Folder links represent recorded membership, not verified semantic connections.
+
+Orion job `job_5b1e60ff1d3b46f18ce5b505b09b5357` made a compact overview
+with 4,112 transferred Markdown/text files and 83 hubs, omitting the 69,997
+repository-file notes. The copied archive and extracted manifest were checked
+before the new vault was opened in Obsidian. Its node-status panel reported
+4,110 Markdown notes, zero repository-file notes and 83 repository hubs, with
+the Orion count separately labeled. The visible Graph View uses filters and
+is not a count of every note. The actual screen was captured via JetKVM as
+`SecondBrainBridge/captures/obsidian-overview-20261130-v2.png`.
+
+Orion job `job_d5120c1fd4e54961924fc57677c09d5d` built a matching
+69,997-file/83-folder browser index. The query helper now accepts only a
+validated snapshot basename under its fixed private root, verifies the
+registered index hash and is itself pinned. The previous browser registration
+was retained before the verified replacement. After updating 83 unchanged
+overview hub links and restarting the local workbench, an actual Obsidian
+`PersonCRM_Mobile` hub opened its 1,401-file workbench page and displayed a
+source snapshot. This is one end-to-end check, not proof of every folder or
+every external agent integration.

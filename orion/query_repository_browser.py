@@ -11,6 +11,15 @@ from enrich_obsidian_repositories import checked_file
 FOLDER = re.compile(r'[a-f0-9]{16}\Z')
 HEX = re.compile(r'[a-f0-9]{64}\Z')
 MAX_INDEX = 256 * 1024 * 1024
+INDEX_NAME = re.compile(r'repository-browser-[a-z0-9-]{1,64}\.sqlite\Z')
+INDEX_ROOT = Path('C:/Users/Isaia/AppData/Local/SecondBrainOrion/private/claude-indexing-20261127')
+
+
+def index_path(name: str) -> Path:
+    """Choose only a named snapshot within the private browser directory."""
+    if not isinstance(name, str) or not INDEX_NAME.fullmatch(name):
+        raise ValueError('invalid browser snapshot name')
+    return INDEX_ROOT / name
 
 
 def is_environment(source_path: str) -> bool:
@@ -47,6 +56,6 @@ if __name__ == '__main__':
     raw=sys.stdin.buffer.read(4097)
     if len(raw)>4096: raise ValueError('request too large')
     request=json.loads(raw)
-    if set(request)!={'sha256','folder','offset','limit','scope'}: raise ValueError('invalid request')
-    path=Path('C:/Users/Isaia/AppData/Local/SecondBrainOrion/private/claude-indexing-20261127/repository-browser-20261130-v1.sqlite')
+    if set(request)!={'sha256','folder','offset','limit','scope','index'}: raise ValueError('invalid request')
+    path=index_path(request['index'])
     print(json.dumps(query(path,request['sha256'],request['folder'],request['offset'],request['limit'],request['scope']),ensure_ascii=True,separators=(',',':')))

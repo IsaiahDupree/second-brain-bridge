@@ -10,7 +10,7 @@ import unittest
 from build_index import build as build_index
 from compact_repository_projection import build as build_overview
 from build_repository_browser import build as build_browser
-from query_repository_browser import query as query_browser
+from query_repository_browser import index_path, query as query_browser
 from enrich_obsidian_conversations import sha
 from enrich_obsidian_repositories import build, valid_source_path
 from stage_repository_corpus import stage
@@ -132,6 +132,14 @@ class RepositoryGraphTest(unittest.TestCase):
         for path in ('../outside.md', '/absolute.md', 'folder/../escape.md', 'x\\y.md', 'x\x00y'):
             self.assertFalse(valid_source_path(path))
         self.assertTrue(valid_source_path('Alpha/docs/README.md'))
+
+    def test_browser_snapshot_name_cannot_escape_private_directory(self):
+        self.assertEqual(index_path('repository-browser-20261130-v2.sqlite').name,
+                         'repository-browser-20261130-v2.sqlite')
+        for name in ('../repository-browser-x.sqlite', 'repository-browser-../x.sqlite',
+                     'repository-browser-x.sqlite/other', 'repository-browser-x.db', ''):
+            with self.assertRaises(ValueError):
+                index_path(name)
 
 
 if __name__ == '__main__':
