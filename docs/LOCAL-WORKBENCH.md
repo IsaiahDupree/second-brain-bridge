@@ -954,6 +954,36 @@ interval as well as volume events after one run missed the initial event. The
 live removable drive remains unavailable; an actual drive-return sync is not yet
 verified.
 
+### Repository graph projection (2026-11-29)
+
+`orion/enrich_obsidian_repositories.py` adds graph notes from registered Orion
+repository snapshots to the existing full projection. It validates each
+manifest and SQLite hash, joins each hashed staged filename to its original
+source path and hashes, and creates hubs for actual top-level repository
+folders. Its links assert folder membership, not semantic relationships. The
+node links open the bounded workbench snapshot reader; source text is not copied
+into the new nodes. Filtered and unindexed files remain outside the projection.
+
+Orion job `job_0fb2e59acea64a06b487a5a1cf8f8f06` combined five registered
+batches and the previously verified full graph into a new private archive. It
+contains 12,350 repository nodes, 53 folder hubs, and 16,432 files overall.
+The archive SHA-256 is
+`19e0c183d06f130787b6069ff05f08f5f41b52928c8079dd85429472cb732f67`;
+the content manifest SHA-256 is
+`8740bc12b5c2eb3502e076859a117d523319cdd596f684bddd97474cebfff130`.
+An independent Orion archive pass checked the hashes and counts, and one node's
+repository-reader link returned its registered source snapshot. Orion extraction
+reproduced the same manifest and file count. This documents the artifact; it
+does not by itself establish a displayed graph or full corpus coverage.
+
+The Mac's Claude Code and Claude Desktop configuration files both register the
+local `second-brain-skills` MCP server. A fresh MCP client launched using the
+actual Claude Code registration discovered skill search, knowledge search,
+learning-candidate recording and the repository reader; its query reported all
+five repository batches available. This confirms the registered server path and
+protocol, not that either Claude application loaded it or used it in a model
+session.
+
 ### ChatGPT archive learning discovery (2026-11-27)
 
 The existing ChatArchive service exposes rule-selected learning excerpts with
