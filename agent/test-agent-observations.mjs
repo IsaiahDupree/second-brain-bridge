@@ -14,6 +14,9 @@ test('observations retain dates and do not infer other agent access',async()=>{
     const results=await agentObservations({root});
     assert.equal(results[0].state,'observed');assert.equal(results[0].observed_at,observed.observed_at);
     assert.equal(results[1].state,'offline');assert.equal(results[2].state,'unverified');assert.equal(results[3].state,'unverified');
+    await recordAgentObservation('claude_code_local_mcp_learning_20261129',{root});
+    const updated=await agentObservations({root});
+    assert.equal(updated[2].state,'observed');assert.match(updated[2].detail,/November 29/);assert.equal(updated[3].state,'unverified');
     await assert.rejects(recordAgentObservation('arbitrary_success',{root}));
     await chmod(root,0o755);await assert.rejects(agentObservations({root}));
   }finally{await rm(parent,{recursive:true,force:true})}

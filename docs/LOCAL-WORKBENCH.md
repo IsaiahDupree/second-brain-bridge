@@ -1074,12 +1074,31 @@ An Orion audit (`job_614caa05c8c44dfaaa69c36de5afa9e8`) found 42,688 of the
 heuristic; 12,621 did not match. This is not a measure of authorship or a
 complete dependency classifier. Folder pages default to the nonmatching paths
 and allow switching to environment or all paths without deleting records.
-The general federated search has not yet been filtered by this heuristic, so
-its ranking can still return dependency files. In one live folder check,
+At that point, general federated search had not yet been filtered by this
+heuristic. In one live folder check,
 `OpenSourceTTSComparison` had 41,726 total records, 41,242 heuristic
 environment paths, and 484 other paths. The UI displayed those counts and
 marked recovered records partial. The actual UI capture is
 `SecondBrainBridge/captures/repository-folder-filter-20261130-v1.png`.
+
+General Orion repository search now applies the same path heuristic before
+ranking and limiting results. Its default `other` scope excludes detected
+Python-environment and `node_modules` paths; explicit `environment` and `all`
+scopes keep those records searchable. Other knowledge sources are not filtered
+by this choice, and an unrecognized dependency path may still appear. A live
+`project setup` query previously returned 16 detected environment paths among
+20 repository hits; the default returned zero of 20 after the change, while
+the environment scope returned 20 of 20. This one query is not a benchmark.
+All 27 registered batches were available during the check. The workbench
+offers a scope selector, and a fresh Claude-configured MCP connection exposed
+the optional `repository_scope` parameter and returned correctly labeled
+results in both tested scopes. Already-running MCP clients must reload.
+
+The workbench's Claude Code observation was updated after rechecking the
+private session transcript and its saved candidate `de88fc099329643c8f125f90`.
+It describes the November 29 local MCP search, source read and candidate write;
+it is not a live health check or proof that future sessions use the service.
+Hosted Claude remains separately unverified.
 
 A bounded Claude Code Pro session on the Mac subsequently used the configured
 shared MCP server to search the expanded index and read a batch-41 repository

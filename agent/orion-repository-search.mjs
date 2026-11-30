@@ -5,8 +5,8 @@ import {homedir} from 'node:os';
 import {join} from 'node:path';
 
 const hex=/^[a-f0-9]{64}$/;
-const helper='C:\\Users\\Isaia\\AppData\\Local\\SecondBrainOrion\\private\\claude-indexing-20261127\\repository-query-6020bfd49c98.pyz';
-const helperHash='6020bfd49c981fdc1c7ab68aa7bcba08ab722e2e530eed952d78236382ca52af';
+const helper='C:\\Users\\Isaia\\AppData\\Local\\SecondBrainOrion\\private\\claude-indexing-20261127\\repository-query-0bdaacaeaac3.pyz';
+const helperHash='0bdaacaeaac3b9719ac85e677d27b51d6e5eacd858052d399e33c0cb1e8e4066';
 const checker='C:\\orion\\releases\\orion-control-plane-everreach-native-20261127\\workers\\check_private_acl.ps1';
 const checkerHash='89d3f3eb1fc188b8f0458abf73a9546ba6451e1e24f9de27f091762a5738ff5a';
 const root='C:\\Users\\Isaia\\AppData\\Local\\SecondBrainOrion\\private\\claude-indexing-20261127';
@@ -45,18 +45,18 @@ function invoke(request){return new Promise((resolve,reject)=>{
 })}
 const identity=r=>({batch:r.batch,sha256:r.sha256,note_count:r.note_count});
 
-export async function searchOrionRepositories(terms,limit=8){
-  if(!Array.isArray(terms)||!terms.length||terms.length>8||terms.some(t=>typeof t!=='string'||!/^[a-z0-9]{3,100}$/.test(t))||!Number.isSafeInteger(limit)||limit<1||limit>20)throw Error('Invalid search');
-  const regs=await registrations(),data=await invoke({action:'search',batches:regs.map(identity),terms,limit});
-  if(data.source_id!=='orion-repositories'||data.untrusted_source_text!==true||!Array.isArray(data.results)||data.results.length>limit||!Array.isArray(data.batches)||data.batches.length!==regs.length)throw Error('Invalid repository response');
+export async function searchOrionRepositories(terms,limit=8,{scope='other'}={}){
+  if(!Array.isArray(terms)||!terms.length||terms.length>8||terms.some(t=>typeof t!=='string'||!/^[a-z0-9]{3,100}$/.test(t))||!Number.isSafeInteger(limit)||limit<1||limit>20||!['other','environment','all'].includes(scope))throw Error('Invalid search');
+  const regs=await registrations(),data=await invoke({action:'search',batches:regs.map(identity),terms,limit,scope});
+  if(data.source_id!=='orion-repositories'||data.search_scope!==scope||data.filter_method!=='path_heuristic_not_authorship'||data.untrusted_source_text!==true||!Array.isArray(data.results)||data.results.length>limit||!Array.isArray(data.batches)||data.batches.length!==regs.length)throw Error('Invalid repository response');
   const byBatch=new Map(regs.map(r=>[r.batch,r]));
   const seen=new Set();
   for(const s of data.batches){if(!byBatch.has(s.batch)||seen.has(s.batch)||!['available','unavailable'].includes(s.status)||(s.status==='available'&&s.note_count!==byBatch.get(s.batch).note_count))throw Error('Invalid batch status');seen.add(s.batch)}
   const available=data.batches.filter(x=>x.status==='available');
   const availableIds=new Set(available.map(x=>x.batch));
-  const results=data.results.map(r=>{if(!availableIds.has(r.batch)||!hex.test(r.id||'')||!hex.test(r.sha256||'')||typeof r.title!=='string'||typeof r.snippet!=='string'||!Number.isFinite(r.score))throw Error('Invalid result');return {...r,coverage:byBatch.get(r.batch).coverage,source_id:'orion-repositories',evidence:'dated_orion_repository_snapshot'}});
+  const results=data.results.map(r=>{if(!availableIds.has(r.batch)||!hex.test(r.id||'')||!hex.test(r.sha256||'')||typeof r.title!=='string'||typeof r.snippet!=='string'||!Number.isFinite(r.score)||typeof r.environment_path!=='boolean'||(scope==='other'&&r.environment_path)||(scope==='environment'&&!r.environment_path))throw Error('Invalid result');return {...r,coverage:byBatch.get(r.batch).coverage,source_id:'orion-repositories',evidence:'dated_orion_repository_snapshot'}});
   const partialBatches=regs.filter(r=>r.coverage==='recovered_partial_interrupted_repository_stage').length;
-  return {id:'orion-repositories',label:'Orion project source',type:'orion_remote_fts',status:available.length===regs.length?'available':available.length?'partial':'unavailable',coverage:partialBatches?'registered_filtered_snapshots_include_interrupted_partial_recovery':data.coverage,partial_batches:partialBatches,note_count:available.reduce((n,x)=>n+x.note_count,0),registered_batches:regs.length,available_batches:available.length,batches:data.batches,results};
+  return {id:'orion-repositories',label:'Orion project source',type:'orion_remote_fts',status:available.length===regs.length?'available':available.length?'partial':'unavailable',coverage:partialBatches?'registered_filtered_snapshots_include_interrupted_partial_recovery':data.coverage,search_scope:scope,filter_method:data.filter_method,partial_batches:partialBatches,note_count:available.reduce((n,x)=>n+x.note_count,0),registered_batches:regs.length,available_batches:available.length,batches:data.batches,results};
 }
 export async function readOrionRepository(idValue,{batch=0,offset=0,limit=12000}={}){
   if(!hex.test(idValue||'')||!Number.isSafeInteger(batch)||batch<0||batch>100000||!Number.isSafeInteger(offset)||offset<0||offset>1000000||!Number.isSafeInteger(limit)||limit<1||limit>12000)throw Error('Invalid read');

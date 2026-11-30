@@ -100,11 +100,12 @@ async function orionSnapshotSearch(sourceId, terms, limit) {
     note_count: found.note_count, lossy_notes: found.lossy_notes, ...(sourceId === 'claude-code-mac' && manifest.session_counts ? {session_counts:manifest.session_counts} : {}), manifest_sha256: found.manifest_sha256, results };
 }
 
-export async function searchSecondBrain(query, limit = 8, { learningRoot } = {}) {
+export async function searchSecondBrain(query, limit = 8, { learningRoot, repositoryScope = 'other' } = {}) {
+  if (!['other','environment','all'].includes(repositoryScope)) throw new Error('Invalid repository search scope');
   const terms = queryTerms(query), count = Math.max(1, Math.min(Number(limit) || 8, 20));
   if (!terms.length) return { query, generated_at: new Date().toISOString(), sources: [], warning: 'No searchable terms.' };
   const graphSearch=searchOrionGraph(terms,count).catch(()=>({id:'orion-graph',label:'Obsidian graph · Orion',type:'orion_remote_fts',status:'unavailable',reason:'orion_query_unavailable',results:[]}));
-  const repoSearch=searchOrionRepositories(terms,count).catch(()=>({id:'orion-repositories',label:'Orion project source',type:'orion_remote_fts',status:'unavailable',reason:'repository_index_unavailable',results:[]}));
+  const repoSearch=searchOrionRepositories(terms,count,{scope:repositoryScope}).catch(()=>({id:'orion-repositories',label:'Orion project source',type:'orion_remote_fts',status:'unavailable',search_scope:repositoryScope,reason:'repository_index_unavailable',results:[]}));
   const resolved = await Promise.all(sources.map(async source => {
     try { return await (source.type === 'spotlight' ? spotlightSearch(source, terms, count) : searchMemorySnapshot(terms, count)); }
     catch (error) { return { id: source.id, label: source.label, type: source.type, status: 'unavailable', reason: error.code || 'search_failed', results: [] }; }

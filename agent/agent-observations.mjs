@@ -10,6 +10,7 @@ const defaultRoot=join(base,'agent-observations');
 const definitions={
   codex_local_recall:{name:'Codex',state:'observed',detail:'A Codex session discovered skills and searched shared local/Orion sources. This does not prove future sessions will do so.'},
   chatgpt_connector_offline:{name:'ChatGPT',state:'offline',detail:'The installed SecondBrainBridge connector reported its Mac agent offline. The hosted connection was not repaired.'},
+  claude_code_local_mcp_learning_20261129:{name:'Claude Code',state:'observed',detail:'On November 29, Claude Code used the local MCP to search and read sources, then saved a learning candidate. This does not prove future sessions will use it.'},
 };
 const defaults=[
   {name:'Codex',state:'unverified',detail:'A local MCP registration alone does not establish a successful agent session.'},
