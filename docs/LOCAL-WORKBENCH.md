@@ -1125,3 +1125,16 @@ process using standard input and confirmed that direct Claude authentication
 reported the same Pro organization. That test does not itself verify Claude's
 model-side receipt. The private responses were retained for review. Claude
 Code access to the shared MCP on Orion remains unverified.
+
+An additional Orion probe reproduced the argument problem without a hosted
+model: the legacy PowerShell route split the 14,799-byte source into 81
+arguments; the first contained 71 bytes. `orion/claude_code_runner.py` now
+passes a bounded private UTF-8 prompt over stdin to the native Claude binary,
+checks the expected Pro organization, disables inherited provider API keys,
+disables tools and session persistence, and preserves a new private result
+without overwrite. The operator still must check the account's current
+use-after-limit setting: authentication cannot establish the billing control.
+The runner was copied to Orion and its hash and ACL checked. Prompt path,
+symlink, byte and size checks passed, but the revised runner has not yet been
+used for an actual model call, so model-side full-context delivery is not
+verified.
