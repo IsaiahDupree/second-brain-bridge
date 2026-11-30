@@ -8,6 +8,7 @@ import tempfile
 import unittest
 
 from build_index import build as build_index
+from compact_repository_projection import build as build_overview
 from enrich_obsidian_conversations import sha
 from enrich_obsidian_repositories import build, valid_source_path
 from stage_repository_corpus import stage
@@ -72,6 +73,23 @@ class RepositoryGraphTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'join failed'):
             self.make(output)
         self.assertFalse(output.exists())
+
+    def test_overview_counts_real_file_membership_and_omits_file_nodes(self):
+        full = self.root / 'full.tar.gz'
+        self.make(full)
+        overview = self.root / 'overview.tar.gz'
+        result = build_overview(full, sha(full), overview)
+        self.assertEqual(result['repository_hubs'], 2)
+        self.assertEqual(result['omitted_repository_file_notes'], 2)
+        with tarfile.open(overview, 'r:gz') as archive:
+            files = {m.name: archive.extractfile(m).read().decode() for m in archive if m.isfile()}
+        self.assertFalse(any('/Repository Snapshots/Files/' in name for name in files))
+        self.assertTrue(all('1 indexed source-file notes' in text for name, text in files.items()
+                            if '/Repository Snapshots/Projects/' in name))
+        self.assertIn('those file notes are not in this overview vault',
+                      files['Second Brain Projection/Repository Snapshots/Repository Snapshots.md'])
+        with self.assertRaisesRegex(ValueError, 'SHA-256 mismatch'):
+            build_overview(full, '0' * 64, self.root / 'bad-overview.tar.gz')
 
     def test_legacy_first_batch_registration_without_start_index(self):
         self.reg.pop('start_index')

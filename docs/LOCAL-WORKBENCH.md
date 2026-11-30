@@ -1035,6 +1035,29 @@ batches, including 22 explicitly partial recovered batches. This is a dated,
 filtered search index: it neither establishes full source-folder coverage nor
 adds the recovered files to the previously captured Obsidian graph.
 
+Orion job `job_71940f20b3f64ad6a60b7f59c7d9bb82` subsequently built a
+private full projection from all 27 registered batches: 55,309 repository file
+notes, 69 folder hubs and 59,407 files in the archive. The archive SHA-256 is
+`9347bc4890d2bf6e49c9124db8fb407021ce57f4b82478887740fc8491008c57`.
+It remains on Orion. Its links are recorded folder membership, not verified
+semantic connections, and its coverage includes interrupted partial batches.
+
+`orion/compact_repository_projection.py` checks that each repository file is
+linked exactly once by a hub, then creates a separate lightweight hub-only
+overview. Orion job `job_fe53570f049d46839a4cb5a017c2d201` produced 4,098
+files with 69 hubs; the 55,309 repository file notes are explicitly omitted.
+The transfer to the Mac matched the archive's complete content manifest after
+using the builder's ordering of full relative path strings. The independent
+archive and copied vault had no raw filename differences. Obsidian opened this
+overview, and the node-status panel reported 4,096 Markdown notes, 69 hubs,
+zero repository file notes in this vault and the separate dated Orion count.
+The actual filtered Graph View was captured through JetKVM at
+`SecondBrainBridge/captures/obsidian-overview-20261130-v1.png`. Visible graph
+vertices are a filtered subset of the vault count; the overview is not the full
+55,309-node repository graph. File bodies remain searchable in the workbench;
+the full Orion projection has not yet been opened in Obsidian or registered as
+the graph-query source.
+
 A bounded Claude Code Pro session on the Mac subsequently used the configured
 shared MCP server to search the expanded index and read a batch-41 repository
 snapshot. Its recorded tool transcript includes actual search and repository

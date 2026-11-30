@@ -3,7 +3,7 @@ const VIEW = 'second-brain-node-status';
 const PAGE_SIZE = 50;
 
 class NodeStatusView extends ItemView {
-  constructor(leaf) { super(leaf); this.page = 0; this.query = ''; this.selected = null; }
+  constructor(leaf, plugin) { super(leaf); this.plugin = plugin; this.page = 0; this.query = ''; this.selected = null; }
   getViewType() { return VIEW; }
   getDisplayText() { return 'Second Brain Node Status'; }
   getIcon() { return 'network'; }
@@ -18,6 +18,11 @@ class NodeStatusView extends ItemView {
     const repoFiles = files.filter(f => f.path.startsWith('Second Brain Projection/Repository Snapshots/Files/')).length;
     const repoHubs = files.filter(f => f.path.startsWith('Second Brain Projection/Repository Snapshots/Projects/')).length;
     if (repoFiles || repoHubs) root.createEl('p', {text: `${repoFiles.toLocaleString()} repository file notes · ${repoHubs.toLocaleString()} repository hubs`});
+    const snapshot = this.plugin.overview;
+    if (snapshot) {
+      root.createEl('p', {text: `Orion snapshot: ${snapshot.repository_file_notes.toLocaleString()} repository file notes; omitted from this overview vault.`});
+      root.createEl('p', {text: `Dated ${snapshot.date} · filtered and partly recovered`, cls: 'sb-note'});
+    }
     root.createEl('p', {text: 'Graph filters, attachments, tags and unresolved links can make the visible graph count different.', cls: 'sb-note'});
     const search = root.createEl('input', {type: 'search', placeholder: 'Filter notes by name or path'});
     search.value = this.query;
@@ -76,7 +81,11 @@ class NodeStatusView extends ItemView {
 }
 module.exports = class NodeStatusPlugin extends Plugin {
   async onload() {
-    this.registerView(VIEW, leaf => new NodeStatusView(leaf));
+    const data = await this.loadData();
+    this.overview = data && data.coverage === 'hub_only_overview_not_full_graph' &&
+      Number.isSafeInteger(data.repository_file_notes) && data.repository_file_notes >= 0 &&
+      typeof data.date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(data.date) ? data : null;
+    this.registerView(VIEW, leaf => new NodeStatusView(leaf, this));
     this.addCommand({id: 'open-node-status', name: 'Open node status', callback: () => this.activate()});
     this.addRibbonIcon('network', 'Open node status', () => this.activate());
   }
