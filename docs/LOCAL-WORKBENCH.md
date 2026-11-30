@@ -1399,3 +1399,37 @@ overview hub links and restarting the local workbench, an actual Obsidian
 `PersonCRM_Mobile` hub opened its 1,401-file workbench page and displayed a
 source snapshot. This is one end-to-end check, not proof of every folder or
 every external agent integration.
+
+### Selected engineering PDF pages (2026-11-30)
+
+Six explicitly selected SBIR and engineering PDFs from the Mac Downloads
+folder were copied by authenticated SFTP into private, ACL-checked Orion
+staging. The manifest records each original path, byte count and SHA-256;
+the source files were hashed again after transfer. Extraction job
+`job_ee6859e2c0864ee9ae4e36b82b1f492e` used Orion's installed native `pypdf`
+through a pinned wrapper and produced 27 page notes: all 27 had extractable
+text, with no empty or failed pages reported. This is text extraction, not
+OCR or a guarantee that complex PDF layout is preserved. Source text is
+untrusted. The six PDFs are a selected subset, not an inventory of all books
+or documents.
+
+Index job `job_8a43f9696163468a8d3b9fbe9a731995` produced an FTS snapshot.
+`scripts/register_engineering_pdf_index.py` verified the completed job
+commands, extraction coverage, pinned source manifest and scripts, private
+ACLs, index hash, SQLite integrity and each page's provenance before importing
+the index into the private Mac cache. Shared search labels the source
+`selected_pdf_pages_text_only_no_ocr`; the workbench's **Read PDF page**
+button and the local MCP `read_engineering_pdf_page` tool return the source
+path, PDF hash, page number, extraction status and bounded extracted text.
+A fresh MCP connection and the live workbench returned a matching telemetry
+page; the read button was also exercised in the actual UI. Existing MCP
+clients must reload to discover the new tool. These pages have not yet been
+added to the Obsidian graph.
+
+The next repository stage (folder indices 106–110) selected and indexed 115
+files in jobs `job_9321e48ebab04a1eaeed4cb4fd480c71` and
+`job_76bd392cf2434c92b1eafde07727fa6d`. After registration, live shared search
+reported 70,112 repository records across 31 available batches. The current
+Obsidian overview and folder browser predate that batch and still represent
+69,997 records; the remaining folders and recovered partial shards do not
+establish complete corpus coverage.

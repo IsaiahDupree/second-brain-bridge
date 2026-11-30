@@ -9,7 +9,7 @@ import { join, dirname } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { catalogSkills, defaultSkillRoots, searchSkills } from './skill-catalog.mjs';
 import { listSharedLearnings, recordSharedLearning, listSharedReviews, reviewSharedLearning, syncLearningOutbox } from './learning-access.mjs';
-import { searchSecondBrain, getKnowledgeNote, getClaudeCodeSession } from './federated-search.mjs';
+import { searchSecondBrain, getKnowledgeNote, getClaudeCodeSession, getEngineeringPdfPage } from './federated-search.mjs';
 import { readArchiveConversation, searchArchiveLearnings } from './chat-archive.mjs';
 import { memorySnapshotStatus, readMemorySnapshotNote } from './memory-snapshot.mjs';
 import { startLearningSync } from './auto-learning-sync.mjs';
@@ -110,6 +110,7 @@ export function createWorkbench({ learningRoot, evidenceRoot } = {}) {
       if (url.pathname === '/api/chatgpt-learning-check') { const data = await checkArchiveLearningSource(url.searchParams.get('id') || '',{learningOptions:{learningRoot},evidenceRoot}); res.writeHead(200, { ...headers, 'Content-Type': 'application/json' }); return res.end(JSON.stringify(data)); }
       if (url.pathname === '/api/evidence-replica-verify') { const data = await verifyEvidenceReplica(url.searchParams.get('id') || '',{learningRoot}); res.writeHead(200, { ...headers, 'Content-Type': 'application/json' }); return res.end(JSON.stringify(data)); }
       if (url.pathname === '/api/claude-code-session') { const data = await getClaudeCodeSession(url.searchParams.get('id') || '', Number(url.searchParams.get('offset') || 0), 10000); res.writeHead(200, { ...headers, 'Content-Type': 'application/json' }); return res.end(JSON.stringify(data)); }
+      if (url.pathname === '/api/engineering-pdf-page') { const data = await getEngineeringPdfPage(url.searchParams.get('id') || '', Number(url.searchParams.get('offset') || 0), 10000); res.writeHead(200, { ...headers, 'Content-Type': 'application/json' }); return res.end(JSON.stringify(data)); }
       if (url.pathname === '/api/memory-snapshot-note') { const data = await readMemorySnapshotNote(url.searchParams.get('path') || '', Number(url.searchParams.get('offset') || 0), 10000); res.writeHead(200, { ...headers, 'Content-Type': 'application/json' }); return res.end(JSON.stringify(data)); }
       if (url.pathname === '/api/note') { const note = await getKnowledgeNote(url.searchParams.get('source_id'), url.searchParams.get('path')); res.writeHead(200, { ...headers, 'Content-Type': 'application/json' }); return res.end(JSON.stringify(note)); }
       if (url.pathname === '/api/skills') {

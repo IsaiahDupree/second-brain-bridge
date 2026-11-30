@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
 import { fileURLToPath } from 'node:url';
-import { queryOrionSnapshot, readClaudeCodeSnapshot } from './orion-fts.mjs';
+import { queryOrionSnapshot, readClaudeCodeSnapshot, readEngineeringPdfPage } from './orion-fts.mjs';
 
 test('read Orion-format FTS snapshot and reject wrong source identity', async () => {
   const dir = await mkdtemp(join(tmpdir(), 'orion-fts-'));
@@ -78,5 +78,24 @@ test('Mac Claude Code sessions expose ordered parts with verified metadata', asy
     const second=await readClaudeCodeSnapshot(output,first.next_part,0,10000,'claude-code-mac');
     assert.match(second.body,/assembly/);assert.equal(second.next_part,null);
     await assert.rejects(()=>readClaudeCodeSnapshot(output,`mac-${session}-part-00001`,0,10,'claude-code-orion'),/Invalid/);
+  } finally {await rm(dir,{recursive:true,force:true});}
+});
+
+test('PDF-page search preserves page provenance and paginates indexed text', async () => {
+  const dir=await mkdtemp(join(tmpdir(),'pdf-page-fts-'));
+  try {
+    const vault=join(dir,'vault'),output=join(dir,'index.sqlite');await mkdir(vault);
+    const hash='b'.repeat(64),id=hash+'-p0002';
+    const metadata={source_type:'pdf_page',source_sha256:hash,source_original_path:'/Users/example/engineering.pdf',page:2,document_pages:5,extraction_status:'text_extracted',coverage:'pdf_text_extraction_no_ocr'};
+    const tick=String.fromCharCode(96),text='# Engineering — page 2\n\nMetadata: '+tick+JSON.stringify(metadata)+tick+'\n\nDistinctive telemetry evidence 🛰️.\n';
+    await writeFile(join(vault,id+'.md'),text);
+    await promisify(execFile)('python3',[fileURLToPath(new URL('../orion/build_index.py',import.meta.url)),'--source',vault,'--output',output,'--source-id','engineering-pdf-pages']);
+    const search=await queryOrionSnapshot(output,'engineering-pdf-pages',vault,['telemetry']);
+    assert.equal(search.results[0].pdf_page,2);assert.equal(search.results[0].pdf_source,metadata.source_original_path);
+    let offset=0,body='';
+    while(offset!==null){const page=await readEngineeringPdfPage(output,id,offset,37);body+=page.body;offset=page.next_offset;}
+    assert.equal(body,text);
+    await assert.rejects(()=>readEngineeringPdfPage(output,'../outside',0,10),/Invalid/);
+    await assert.rejects(()=>readEngineeringPdfPage(output,hash+'-p0003',0,10),/not found/);
   } finally {await rm(dir,{recursive:true,force:true});}
 });

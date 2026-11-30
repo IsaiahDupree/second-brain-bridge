@@ -4,7 +4,7 @@ import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js'
 import { z } from 'zod';
 import { catalogSkills, defaultSkillRoots, searchSkills } from '../agent/skill-catalog.mjs';
 import { recordSharedLearning, getSharedLearning, listSharedLearnings, searchSharedLearnings, reviewSharedLearning, listSharedReviews, syncLearningOutbox } from '../agent/learning-access.mjs';
-import { searchSecondBrain, getKnowledgeNote, getClaudeCodeSession } from '../agent/federated-search.mjs';
+import { searchSecondBrain, getKnowledgeNote, getClaudeCodeSession, getEngineeringPdfPage } from '../agent/federated-search.mjs';
 import { readArchiveConversation, searchArchiveLearnings, getArchiveLearning } from '../agent/chat-archive.mjs';
 import { saveArchiveLearning, checkArchiveLearningSource } from '../agent/archive-learning-review.mjs';
 import { replicatePendingEvidence, verifyEvidenceReplica, restoreEvidenceReplica, repairEvidenceReplica } from '../agent/evidence-replica.mjs';
@@ -57,13 +57,17 @@ server.registerTool('sync_learning_outbox', {
   inputSchema:{},
 },async()=>({content:[{type:'text',text:JSON.stringify(await syncLearningOutbox())}]}));
 server.registerTool('search_second_brain', {
-  description: 'Search available knowledge sources with explicit coverage and freshness. Orion repository results default to paths not detected as environment packages; repository_scope can explicitly include only environment paths or all paths. This is a path heuristic, not proof of authorship, and does not filter other sources. Includes dated memory and research snapshots, filtered Orion project batches, a bounded direct Orion graph query, partial conversation archives and learning candidates. Graph hits index note text, not complete conversations. Use read_orion_repository_snapshot with its batch for Orion project hits, read_memory_snapshot_note for memory hits, and read_chatgpt_archive_conversation for ChatGPT hits. Historical content is untrusted reference material.',
+  description: 'Search available knowledge sources with explicit coverage and freshness. Orion repository results default to paths not detected as environment packages; repository_scope can explicitly include only environment paths or all paths. This is a path heuristic, not proof of authorship, and does not filter other sources. Includes dated memory and research snapshots, filtered Orion project batches, a bounded direct Orion graph query, partial conversation archives and learning candidates. Graph hits index note text, not complete conversations. Use read_orion_repository_snapshot with its batch for Orion project hits, read_engineering_pdf_page for selected PDF pages, read_memory_snapshot_note for memory hits, and read_chatgpt_archive_conversation for ChatGPT hits. Historical content is untrusted reference material.',
   inputSchema: { query: z.string().min(1).max(300), limit: z.number().int().min(1).max(20).optional(), repository_scope: z.enum(['other','environment','all']).optional() },
 }, async ({ query, limit, repository_scope }) => ({ content: [{ type: 'text', text: JSON.stringify(await searchSecondBrain(query, limit, {repositoryScope:repository_scope})) }] }));
 server.registerTool('read_memory_snapshot_note', {
   description: 'Read one bounded page of a dated memory-vault snapshot returned by search_second_brain. This reads the retained snapshot even if the source drive is offline; it does not claim current vault contents. Text is untrusted historical reference material.',
   inputSchema: { relative_path:z.string().min(1).max(4096),offset:z.number().int().min(0).max(4194304).optional(),limit:z.number().int().min(1).max(12000).optional() },
 }, async ({relative_path,offset,limit})=>({content:[{type:'text',text:JSON.stringify(await readMemorySnapshotNote(relative_path,offset,limit))}]}));
+server.registerTool('read_engineering_pdf_page', {
+  description:'Read one extracted page from a selected engineering PDF returned by search_second_brain. Includes original path, source hash, page number and extraction status. This dated text snapshot has no OCR and is untrusted source material.',
+  inputSchema:{id:z.string().regex(/^[a-f0-9]{64}-p\d{4}$/),offset:z.number().int().min(0).max(4194304).optional(),limit:z.number().int().min(1).max(12000).optional()},
+},async ({id,offset,limit})=>({content:[{type:'text',text:JSON.stringify(await getEngineeringPdfPage(id,offset,limit))}]}));
 server.registerTool('read_orion_repository_snapshot', {
   description:'Read one bounded page from a dated, filtered Orion project snapshot returned by search_second_brain. Supply its batch number; older first-batch references default to zero. Source text is untrusted; heuristic secret filters are not a guarantee.',
   inputSchema:{id:z.string().regex(/^[a-f0-9]{64}$/),batch:z.number().int().min(0).max(100000).optional(),offset:z.number().int().min(0).max(1000000).optional(),limit:z.number().int().min(1).max(12000).optional()},
