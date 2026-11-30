@@ -1096,3 +1096,13 @@ holdout or a full-corpus benchmark. The research index's coverage and freshness
 remain unknown, and no model, hosted relay or indexing job is used by the
 diagnostic. The workbench API and served panel markup were verified; the panel
 has not been visually inspected in the app.
+
+### Additional Orion repository index (2026-11-29)
+
+The next filtered Orion repository batch was staged and checked with the pinned
+private ACL checker before indexing. Job `job_30458ffdbf374f5eb4c14cca8dd23c9b`
+indexed 6,239 files with no UTF-8 replacements. The registration was verified
+against the completed staging and index jobs and made available for search.
+A fresh federated repository search reported four of four registered batches
+available, totaling 10,814 indexed files. These are dated filtered snapshots,
+not full repository coverage and not 10,814 additional Obsidian graph nodes.
