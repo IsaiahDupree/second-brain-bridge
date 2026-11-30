@@ -1045,6 +1045,12 @@ filtered; they do not establish hosted Claude.ai integration or complete data
 coverage. The account's use-after-plan-limit credits were observed off before
 the included-subscription sessions.
 
+A second bounded Claude Code session searched the shared research sources,
+read the live `Visual Second Brain Options.md` note through MCP, and used the
+learning-candidate tool to save candidate `de88fc099329643c8f125f90`. An
+independent read confirmed the candidate and its evidence references. It is
+an unreviewed dated learning, not a promoted rule or a resource benchmark.
+
 The Mac's Claude Code and Claude Desktop configuration files both register the
 local `second-brain-skills` MCP server. A fresh MCP client launched using the
 actual Claude Code registration discovered skill search, knowledge search,
