@@ -1467,3 +1467,29 @@ batch 111 and reported 78,292 indexed repository records across 32 available
 batches. This includes 22 partial recovery shards and excludes paths by
 heuristic; it is not complete repository coverage. The compact Obsidian
 overview still reflects the earlier 69,997-record repository projection.
+
+The filtered stage covering folders 116–120 then selected 5,593 files in
+`job_1a6ac0d509f74dd5a2848ae7a8ce8bda`; index job
+`job_7576be38f0e444d3b44381d9ef576755` completed and registration verified
+its receipts, pins, ACLs and an independent query. The live workbench reported
+83,885 repository records across 33 available batches. The interrupted
+66–90 stage is still partial, and folders 121–169 remain outside the registered
+full stages.
+
+Separately, Orion built a full projection from the 32 batches registered
+before batch 116: job `job_3f6ad7a623604c229b0b243c6d1f21ef` produced
+78,292 repository-file nodes and 93 folder hubs. Overview job
+`job_7e987f510c49420399ef90a084ae759d` and browser job
+`job_8b539b0da608476c840bf3b27c529aec` use the same pinned projection.
+The registered browser and newly imported overview were checked against job
+receipts, hashes and private ACLs; six PDF document nodes and 27 page nodes
+were added to the new overview. In Obsidian, its node panel reported 4,154
+Markdown notes, 93 repository hubs and 78,292 omitted Orion repository-file
+notes. A real interaction opened the new `rork-youtube-quiz-generator` hub,
+followed its workbench link, and displayed an indexed README. The actual graph
+screen was captured via JetKVM at
+`SecondBrainBridge/captures/obsidian-overview-20261130-v4.png`.
+The newer 5,593-file batch is searchable but is not in this graph snapshot;
+the folder links show recorded membership, not verified semantic relationships.
+The memory volume was available during this pass; the snapshot-freshness lesson
+was recorded there as an evidence-linked candidate, not as a promoted rule.
