@@ -15,6 +15,9 @@ class NodeStatusView extends ItemView {
     const files = this.app.vault.getMarkdownFiles().slice().sort((a,b) => a.path.localeCompare(b.path));
     root.createEl('h2', {text: 'Second Brain nodes'});
     root.createEl('p', {text: `${files.length.toLocaleString()} Markdown notes in this vault`});
+    const repoFiles = files.filter(f => f.path.startsWith('Second Brain Projection/Repository Snapshots/Files/')).length;
+    const repoHubs = files.filter(f => f.path.startsWith('Second Brain Projection/Repository Snapshots/Projects/')).length;
+    if (repoFiles || repoHubs) root.createEl('p', {text: `${repoFiles.toLocaleString()} repository file notes · ${repoHubs.toLocaleString()} repository hubs`});
     root.createEl('p', {text: 'Graph filters, attachments, tags and unresolved links can make the visible graph count different.', cls: 'sb-note'});
     const search = root.createEl('input', {type: 'search', placeholder: 'Filter notes by name or path'});
     search.value = this.query;

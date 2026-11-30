@@ -975,6 +975,8 @@ An independent Orion archive pass checked the hashes and counts, and one node's
 repository-reader link returned its registered source snapshot. Orion extraction
 reproduced the same manifest and file count. This documents the artifact; it
 does not by itself establish a displayed graph or full corpus coverage.
+The local node-status plugin also reports repository file notes and repository
+hubs separately when that layer is present; graph filters can hide them.
 
 The Mac's Claude Code and Claude Desktop configuration files both register the
 local `second-brain-skills` MCP server. A fresh MCP client launched using the
