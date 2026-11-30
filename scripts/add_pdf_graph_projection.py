@@ -38,6 +38,53 @@ def display(value: str) -> str:
     return html.escape(value.replace('\n', ' ').replace('\r', ' ')).replace('[', '&#91;').replace(']', '&#93;').replace('|', '&#124;').replace(chr(96), '&#96;')
 
 
+def graph_files(docs: dict, groups: dict, readable: bool) -> dict:
+    files={}
+    collection=['# Engineering PDFs','','Selected dated PDF text snapshots; links reflect source-document page membership, not inferred concepts.','',
+                '[[Second Brain Projection]]','']
+    for digest,pages in sorted(groups.items(),key=lambda item:docs[item[0]]['original_path'].casefold()):
+        doc=docs[digest]; name=display(Path(doc['original_path']).name)
+        label=re.sub(r'\s+', ' ', re.sub(r'[^A-Za-z0-9 _-]', ' ', Path(doc['original_path']).stem)).strip()[:56].strip() or 'Document'
+        doc_name=f'{label} {digest[:12]}' if readable else f'Document {digest}'
+        doc_target=f'{PREFIX}/Documents/{doc_name}'
+        collection.append(f'- [[{doc_target}|{name}]]')
+        body=[f'# {name}','','Selected source PDF; page links reflect the document itself.','',
+              f'Source path: {display(doc["original_path"])}',f'Source SHA-256: {digest}','',
+              f'[[{PREFIX}/Engineering PDFs|Engineering PDFs]]','']
+        for page in sorted(pages,key=lambda x:x['page']):
+            n=page['page'];page_id=digest+'-p'+str(n).zfill(4)
+            page_name=f'{label} page {n:04d} {digest[:12]}' if readable else f'PDF {page_id}'
+            target=f'{PREFIX}/Pages/{page_name}'
+            body.append(f'- [[{target}|Page {n}]]')
+            path=f'Pages/{page_name}.md'
+            if path in files:raise ValueError('duplicate page note name')
+            files[path]=(
+                f'# {name} — page {n}\n\nPage {n} of {page["document_pages"]}. '
+                f'Extraction status: {display(page["extraction_status"])}; no OCR.\n\n'
+                f'Source SHA-256: {digest}\n\n[[{doc_target}|Source document]]\n\n'
+                f'[Read extracted page](http://127.0.0.1:8842/?pdf={page_id})\n').encode()
+        path=f'Documents/{doc_name}.md'
+        if path in files:raise ValueError('duplicate document note name')
+        files[path]=('\n'.join(body)+'\n').encode()
+    files['Engineering PDFs.md']=('\n'.join(collection)+'\n').encode()
+    return files
+
+
+def existing_graph(target: Path) -> dict:
+    if target.is_symlink() or not target.is_dir():
+        raise ValueError('existing PDF graph differs')
+    existing={}
+    for root, directories, names in os.walk(target, followlinks=False):
+        if any((Path(root)/name).is_symlink() for name in directories + names):
+            raise ValueError('unexpected symlink in PDF graph')
+        for name in names:
+            path=Path(root)/name
+            if not path.is_file():
+                raise ValueError('unexpected entry in PDF graph')
+            existing[path.relative_to(target).as_posix()]=path.read_bytes()
+    return existing
+
+
 def build(registration: Path, source_manifest: Path, archive: Path, archive_sha256: str, vault: Path, apply: bool) -> dict:
     if not HEX.fullmatch(archive_sha256 or '') or not vault.is_absolute() or vault.is_symlink() or not vault.is_dir():
         raise ValueError('invalid vault or archive pin')
@@ -100,48 +147,24 @@ def build(registration: Path, source_manifest: Path, archive: Path, archive_sha2
         count = pages[0]['document_pages']
         if any(page['document_pages'] != count for page in pages) or sorted(page['page'] for page in pages) != list(range(1, count + 1)):
             raise ValueError('incomplete document page sequence')
-    files={}
-    collection=['# Engineering PDFs','','Selected dated PDF text snapshots; links reflect source-document page membership, not inferred concepts.','',
-                '[[Second Brain Projection]]','']
-    for digest,pages in sorted(groups.items(),key=lambda item:docs[item[0]]['original_path'].casefold()):
-        doc=docs[digest]; name=display(Path(doc['original_path']).name); doc_target=f'{PREFIX}/Documents/Document {digest}'
-        collection.append(f'- [[{doc_target}|{name}]]')
-        body=[f'# {name}','','Selected source PDF; page links reflect the document itself.','',
-              f'Source path: {display(doc["original_path"])}',f'Source SHA-256: {digest}','',
-              f'[[{PREFIX}/Engineering PDFs|Engineering PDFs]]','']
-        for page in sorted(pages,key=lambda x:x['page']):
-            n=page['page'];page_id=digest+'-p'+str(n).zfill(4);target=f'{PREFIX}/Pages/PDF {page_id}'
-            body.append(f'- [[{target}|Page {n}]]')
-            files[f'Pages/PDF {page_id}.md']=(
-                f'# {name} — page {n}\n\nPage {n} of {page["document_pages"]}. '
-                f'Extraction status: {display(page["extraction_status"])}; no OCR.\n\n'
-                f'Source SHA-256: {digest}\n\n[[{doc_target}|Source document]]\n\n'
-                f'[Read extracted page](http://127.0.0.1:8842/?pdf={page_id})\n').encode()
-        files[f'Documents/Document {digest}.md']=('\n'.join(body)+'\n').encode()
-    files['Engineering PDFs.md']=('\n'.join(collection)+'\n').encode()
+    files=graph_files(docs,groups,True)
+    legacy_files=graph_files(docs,groups,False)
     expected_hub=original+MARKER.encode()
     target=vault/PREFIX
+    upgrading=False
     if target.exists():
-        if target.is_symlink() or not target.is_dir():
-            raise ValueError('existing PDF graph differs')
-        existing={}
-        for root, directories, names in os.walk(target, followlinks=False):
-            if any((Path(root)/name).is_symlink() for name in directories + names):
-                raise ValueError('unexpected symlink in PDF graph')
-            for name in names:
-                path=Path(root)/name
-                if not path.is_file():
-                    raise ValueError('unexpected entry in PDF graph')
-                existing[path.relative_to(target).as_posix()]=path.read_bytes()
-        if existing != files:
+        existing=existing_graph(target)
+        if existing not in (files, legacy_files):
             raise ValueError('existing PDF graph differs')
         if hub.read_bytes() != expected_hub:
             raise ValueError('PDF nodes exist but overview hub differs; inspect before recovery')
-        return {'documents':len(groups),'pages':reg['note_count'],'already_present':True,'applied':True}
-    if hub.read_bytes()!=original:
+        if existing == files:
+            return {'documents':len(groups),'pages':reg['note_count'],'already_present':True,'applied':True}
+        upgrading=True
+    elif hub.read_bytes()!=original:
         raise ValueError('overview hub changed since its archive')
     if not apply:
-        return {'documents':len(groups),'pages':reg['note_count'],'already_present':False,'applied':False}
+        return {'documents':len(groups),'pages':reg['note_count'],'already_present':False,'upgrade':upgrading,'applied':False}
     parent=target.parent
     if parent.is_symlink() or not parent.is_dir():
         raise ValueError('invalid graph parent')
@@ -149,13 +172,29 @@ def build(registration: Path, source_manifest: Path, archive: Path, archive_sha2
     fd=os.open(lock_path,os.O_CREAT|os.O_RDWR|getattr(os,'O_NOFOLLOW',0),0o600)
     with os.fdopen(fd,'r+') as lock:
         fcntl.flock(lock,fcntl.LOCK_EX)
-        if target.exists() or hub.read_bytes()!=original:
+        if upgrading:
+            if existing_graph(target)!=legacy_files or hub.read_bytes()!=expected_hub:
+                raise ValueError('vault changed before upgrade')
+        elif target.exists() or hub.read_bytes()!=original:
             raise ValueError('vault changed before update')
         stage=Path(tempfile.mkdtemp(prefix='.pdf-graph-',dir=parent))
         try:
             for name,data in files.items():
                 path=stage/name;path.parent.mkdir(parents=True,exist_ok=True)
                 with path.open('xb') as f:f.write(data)
+            if upgrading:
+                backup_parent=vault.parent
+                st=backup_parent.lstat()
+                if not stat.S_ISDIR(st.st_mode) or st.st_uid!=os.getuid() or st.st_mode&0o077:
+                    raise ValueError('unsafe backup parent')
+                backup=Path(tempfile.mkdtemp(prefix='.engineering-pdf-graph-backup-',dir=backup_parent))
+                backup.rmdir()
+                os.rename(target,backup)
+                try:os.rename(stage,target)
+                except BaseException:
+                    os.rename(backup,target)
+                    raise
+                return {'documents':len(groups),'pages':reg['note_count'],'already_present':False,'upgraded':True,'backup':str(backup),'applied':True}
             os.rename(stage,target)
             fd,temp=tempfile.mkstemp(prefix='.projection-hub-',dir=hub.parent)
             try:

@@ -1445,3 +1445,25 @@ including six PDF document notes and 27 PDF page notes. It separately reports
 that the 69,997 repository-file notes from the earlier Orion projection are
 omitted from this compact vault. Graph filters affect the nodes visible on
 screen. The newer 70,112-record index is not yet reflected in that graph.
+
+The PDF projection was upgraded to use readable document names and page
+numbers in node filenames while retaining the full PDF hash in each note and
+the stable page-reader ID. The upgrade verifies every existing generated
+file, retains the prior 34-node graph in an owner-private backup outside the
+vault, and refuses to overwrite a changed note. Obsidian required a reload
+to notice the directory replacement; its quick switcher then displayed the
+renamed document and page notes. The overview graph filter was restored and
+the real screen captured via JetKVM as
+`SecondBrainBridge/captures/obsidian-overview-20261130-v3.png`.
+
+The next filtered Orion stage covered top-level coding folders 111–115 and
+selected 8,180 text and code files. Stage job
+`job_1de6088ef18e400394466e00ef13cd45` and index job
+`job_88fddf0ae8bc4a18869c5ec8618b3b46` completed successfully; the first
+index attempt failed because its private output directory did not exist and
+was retried after provisioning it. Registration checked the receipts, pins,
+private ACLs and a separate query. A workbench search returned results from
+batch 111 and reported 78,292 indexed repository records across 32 available
+batches. This includes 22 partial recovery shards and excludes paths by
+heuristic; it is not complete repository coverage. The compact Obsidian
+overview still reflects the earlier 69,997-record repository projection.
