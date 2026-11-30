@@ -25,7 +25,9 @@ def query(path:Path,request:dict,source_id='orion-repos-0'):
     try:
         meta=dict(db.execute('SELECT key,value FROM metadata'))
         if not re.fullmatch(r'orion-repos-(?:0|[1-9][0-9]{0,5})',source_id) or meta.get('source_id')!=source_id or meta.get('format')!='orion-fts-v1' or not HEX.fullmatch(meta.get('manifest_sha256','')):raise ValueError('index identity mismatch')
-        base={'source_id':source_id,'indexed_at':meta.get('indexed_at'),'note_count':int(meta['note_count']),'coverage':'filtered_orion_coding_batch_snapshot','untrusted_source_text':True}
+        coverage=meta.get('coverage','filtered_orion_coding_batch_snapshot')
+        if coverage not in ('filtered_orion_coding_batch_snapshot','recovered_partial_interrupted_repository_stage'):raise ValueError('invalid index coverage')
+        base={'source_id':source_id,'indexed_at':meta.get('indexed_at'),'note_count':int(meta['note_count']),'coverage':coverage,'untrusted_source_text':True}
         limit=request['limit']
         if action=='search':
             terms=request['terms']

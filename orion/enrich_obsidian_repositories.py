@@ -98,14 +98,18 @@ def checked_batch(root: Path, registration: dict):
     manifest_hash = registration.get('stage_manifest_sha256')
     if not isinstance(manifest_hash, str) or not HEX.fullmatch(manifest_hash):
         raise ValueError('invalid manifest pin')
-    candidates = [root / f'repository-batch{batch}-{version}' / 'manifest.json' for version in ('e48fbc5b', '8e7a05f7')]
+    candidates = [root / f'repository-batch{batch}-{version}' / 'manifest.json' for version in ('e48fbc5b', '8e7a05f7', 'recovered')]
     matches = [p for p in candidates if p.is_file() and not p.is_symlink() and p.stat().st_size <= MAX_MANIFEST and sha(p) == manifest_hash]
     if len(matches) != 1:
         raise ValueError('expected exactly one pinned stage manifest')
     checked_file(matches[0], manifest_hash, MAX_MANIFEST)
     manifest = json.loads(matches[0].read_text(encoding='utf-8'))
-    if (manifest.get('format') != 'orion-repository-stage-v1' or manifest.get('start_index') != batch or
-            manifest.get('project_inventory_sha256') != registration.get('source_project_inventory_sha256')):
+    normal = manifest.get('format') == 'orion-repository-stage-v1' and manifest.get('start_index') == batch
+    recovered = (manifest.get('format') == 'orion-repository-recovered-shard-v1' and manifest.get('batch') == batch and
+                 manifest.get('source_start_index') == registration.get('source_start_index') and
+                 manifest.get('coverage') == 'recovered_partial_interrupted_repository_stage' and
+                 registration.get('coverage') == 'recovered_partial_interrupted_repository_stage')
+    if (not (normal or recovered) or manifest.get('project_inventory_sha256') != registration.get('source_project_inventory_sha256')):
         raise ValueError('stage manifest identity mismatch')
     files = manifest.get('files')
     if not isinstance(files, list) or len(files) != registration.get('note_count') or not 1 <= len(files) <= MAX_ENTRIES:
@@ -137,7 +141,7 @@ def checked_batch(root: Path, registration: dict):
                 raise ValueError('manifest/index join failed')
             seen.add(name)
             rel, original, _ = staged[name]
-            yield batch, name[:-3], rel, original, digest, meta['indexed_at']
+            yield batch, name[:-3], rel, original, digest, meta['indexed_at'], recovered
         if len(seen) != len(staged):
             raise ValueError('manifest has unindexed files')
     finally:
@@ -175,7 +179,7 @@ def build(base: Path, base_sha256: str, root: Path, registrations: list[dict], o
     groups, seen_sources = defaultdict(list), set()
     counts = {'repository_file_nodes': 0, 'repository_hubs': 0, 'batches': len(registrations)}
     for registration in sorted(registrations, key=batch_number):
-        for batch, identifier, rel, original, staged, indexed_at in checked_batch(root, registration):
+        for batch, identifier, rel, original, staged, indexed_at, recovered in checked_batch(root, registration):
             folded_rel = rel.casefold()
             if folded_rel in seen_sources:
                 raise ValueError('duplicate source path across batches')
@@ -184,8 +188,9 @@ def build(base: Path, base_sha256: str, root: Path, registrations: list[dict], o
             hub = f'{PREFIX}/Projects/Repository {clean(repo, 45)} {hashlib.sha256(repo.encode()).hexdigest()[:16]}'
             node = f'{PREFIX}/Files/{clean(PurePosixPath(rel).name, 55)} {identifier[:24]}'
             url = f'http://127.0.0.1:8842/api/orion-repository-note?id={identifier}&batch={batch}'
+            coverage = 'recovered partial interrupted' if recovered else 'filtered'
             body = (f'# {display(PurePosixPath(rel).name)}\n\n'
-                    f'Dated, filtered Orion repository snapshot indexed {display(indexed_at)}. '
+                    f'Dated, {coverage} Orion repository snapshot indexed {display(indexed_at)}. '
                     'Folder membership is recorded evidence, not a semantic claim.\n\n'
                     f'- Source path: <code>{display(rel)}</code>\n'
                     f'- Original source SHA-256: `{original}`\n- Indexed snapshot SHA-256: `{staged}`\n'

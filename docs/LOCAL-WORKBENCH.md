@@ -1007,6 +1007,27 @@ entries and the first real recovery pass verified 100 of 42,959 staged files.
 The private checkpoint and lock ACLs passed. A further bounded pass was started;
 the recovered data is not yet registered for search or added to the graph.
 
+Recovery subsequently verified all 42,959 staged files; this establishes the
+integrity of the interrupted staging output, not completeness of its source
+folders or current source freshness. `orion/plan_recovered_repository_shards.py`
+partitioned it into 22 bounded shards. The shard builder rechecks each staged
+file's identity and hash before writing an FTS index. The sequential runner
+uses private per-shard receipts to resume completed work and refuses to overwrite
+unreceipted output. Tests exercised real temporary staged files, SQLite search,
+checkpoint resume, hash mismatch, and projection coverage.
+
+The first shard, batch 66000, contains 1,962 files and is registered through
+`scripts/register_recovered_repository_shard.py` only after verification of the
+failed stage, completed recovery, shard plan and build jobs, private ACLs,
+artifact hashes, manifest identity and an independent source read. The live
+workbench and a new MCP client returned its source text with coverage
+`recovered_partial_interrupted_repository_stage`; the workbench reported
+14,312 indexed repository files across six available batches at that point.
+Recovered registration filenames use `orion-recovered-*`, which older MCP
+clients ignore rather than presenting the partial data without its label.
+Existing clients need to reload to discover these registrations. The other
+21 shards are being built sequentially on Orion and are not yet registered.
+
 The Mac's Claude Code and Claude Desktop configuration files both register the
 local `second-brain-skills` MCP server. A fresh MCP client launched using the
 actual Claude Code registration discovered skill search, knowledge search,

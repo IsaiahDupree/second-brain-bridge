@@ -1,10 +1,17 @@
 import json
+import io
 from pathlib import Path
 import sqlite3
 import tempfile
+import tarfile
 import unittest
 
 from recover_repository_stage import recover
+from plan_recovered_repository_shards import plan, file_sha
+from build_recovered_repository_shard import build as build_shard
+from build_recovered_repository_shards import run as build_shards
+from query_repository_snapshot import query
+from enrich_obsidian_repositories import build as build_graph
 from stage_repository_corpus import stage
 
 
@@ -75,6 +82,81 @@ class RecoveryTest(unittest.TestCase):
             self.run_pass(max_new_items=5)
         with sqlite3.connect(self.journal) as db:
             self.assertEqual(db.execute('SELECT count(*) FROM items').fetchone()[0], 0)
+
+    def test_shard_plan_requires_complete_checkpoint_and_preserves_partial_coverage(self):
+        self.run_pass(max_new_items=2)
+        output = self.root / 'plan.json'
+        with self.assertRaisesRegex(ValueError, 'unverified'):
+            plan(self.journal, file_sha(self.journal), output, stage_job=self.job,
+                 expected_inventory=self.inventory, batch_base=66000, max_shard_items=2)
+        self.assertFalse(output.exists())
+        self.run_pass(max_new_items=5)
+        result = plan(self.journal, file_sha(self.journal), output, stage_job=self.job,
+                      expected_inventory=self.inventory, batch_base=66000, max_shard_items=2)
+        self.assertEqual((result['files'], result['shards']), (5, 3))
+        doc = json.loads(output.read_text())
+        self.assertEqual([s['files'] for s in doc['shards']], [2, 2, 1])
+        self.assertEqual([s['batch'] for s in doc['shards']], [66000, 66001, 66002])
+        self.assertIn('partial', doc['coverage'])
+        with self.assertRaises(ValueError):
+            plan(self.journal, file_sha(self.journal), output, stage_job=self.job,
+                 expected_inventory=self.inventory, batch_base=66000)
+
+    def test_real_recovered_shard_is_searchable_and_source_linked(self):
+        self.run_pass(max_new_items=5)
+        plan_path = self.root / 'plan.json'
+        plan(self.journal, file_sha(self.journal), plan_path, stage_job=self.job,
+             expected_inventory=self.inventory, batch_base=66000, max_shard_items=2)
+        result = build_shard(self.journal, file_sha(self.journal), plan_path, file_sha(plan_path),
+                             self.stage, self.root, 66000)
+        self.assertEqual(result['note_count'], 2)
+        self.assertIn('partial', result['coverage'])
+        index = self.root / 'repository-index-batch66000' / 'knowledge.sqlite'
+        found = query(index, {'action': 'search', 'sha256': file_sha(index), 'terms': ['original'], 'limit': 5},
+                      source_id='orion-repos-66000')
+        self.assertEqual(len(found['results']), 2)
+        identifier = found['results'][0]['id']
+        note = query(index, {'action': 'read', 'sha256': file_sha(index), 'id': identifier, 'offset': 0, 'limit': 1000},
+                     source_id='orion-repos-66000')
+        self.assertIn('Original text', note['body'])
+        self.assertEqual(note['coverage'], 'recovered_partial_interrupted_repository_stage')
+        manifest = json.loads((self.root / 'repository-batch66000-recovered' / 'manifest.json').read_text())
+        self.assertEqual(manifest['batch'], 66000)
+        self.assertEqual(manifest['source_start_index'], 0)
+        self.assertIn('partial', manifest['coverage'])
+        base = self.root / 'base.tar.gz'
+        with tarfile.open(base, 'w:gz') as archive:
+            body = b'# Second Brain Projection\n'
+            info = tarfile.TarInfo('Second Brain Projection.md'); info.size = len(body)
+            archive.addfile(info, io.BytesIO(body))
+        registration = {'source_id': 'orion-repos-66000', 'source_start_index': 0,
+                        'source_project_inventory_sha256': self.inventory, 'note_count': 2,
+                        'coverage': result['coverage'], 'sha256': result['index_sha256'],
+                        'stage_manifest_sha256': result['manifest_sha256']}
+        graph = self.root / 'graph.tar.gz'
+        projected = build_graph(base, file_sha(base), self.root, [registration], graph)
+        self.assertEqual(projected['counts']['repository_file_nodes'], 2)
+        with tarfile.open(graph, 'r:gz') as archive:
+            bodies = [archive.extractfile(m).read().decode() for m in archive if '/Files/' in m.name]
+        self.assertTrue(all('recovered partial interrupted' in body for body in bodies))
+        with self.assertRaisesRegex(ValueError, 'already exists'):
+            build_shard(self.journal, file_sha(self.journal), plan_path, file_sha(plan_path),
+                        self.stage, self.root, 66000)
+
+    def test_sequential_shards_resume_without_overwriting_outputs(self):
+        self.run_pass(max_new_items=5)
+        plan_path = self.root / 'plan.json'
+        plan(self.journal, file_sha(self.journal), plan_path, stage_job=self.job,
+             expected_inventory=self.inventory, batch_base=66000, max_shard_items=2)
+        receipts = self.root / 'receipts'
+        args = (self.journal, file_sha(self.journal), plan_path, file_sha(plan_path), self.stage, self.root, receipts, 66001, 66002)
+        first = build_shards(*args)
+        self.assertEqual((first['shards'], first['files']), (2, 3))
+        again = build_shards(*args)
+        self.assertEqual(first, again)
+        (receipts / '66001.json').unlink()
+        with self.assertRaisesRegex(ValueError, 'unreceipted'):
+            build_shards(*args)
 
 
 if __name__ == '__main__':
