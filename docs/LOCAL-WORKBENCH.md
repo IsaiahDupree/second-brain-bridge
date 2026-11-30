@@ -1106,3 +1106,22 @@ against the completed staging and index jobs and made available for search.
 A fresh federated repository search reported four of four registered batches
 available, totaling 10,814 indexed files. These are dated filtered snapshots,
 not full repository coverage and not 10,814 additional Obsidian graph nodes.
+
+A second filtered pass staged project folders 41 through 65 and indexed 1,536
+files in job `job_5ab39c0915384b8d8a1e5b8b040dd15e`. A fresh federated search
+reported five of five batches available and 12,350 indexed files in total.
+The stage inventory covered the first 66 of 170 top-level project folders;
+these counts do not include excluded files or establish coverage of other data
+sources.
+
+Three bounded Claude Code tasks were launched with included Pro usage after
+matching the Orion CLI account to the usage page and checking that use-after-
+limit credits were off. One review timed out and was stopped. The two other
+responses reported receiving only the beginning of their source context; the
+second proposed module also grouped multi-repository batches as individual
+repositories. Neither module was deployed. A subsequent local, non-model
+Orion test transferred a 14,799-byte source file unchanged to a native Windows
+process using standard input and confirmed that direct Claude authentication
+reported the same Pro organization. That test does not itself verify Claude's
+model-side receipt. The private responses were retained for review. Claude
+Code access to the shared MCP on Orion remains unverified.
