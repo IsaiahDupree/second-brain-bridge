@@ -11,6 +11,7 @@ import { replicatePendingEvidence, verifyEvidenceReplica, restoreEvidenceReplica
 import {replicateOutbox, listOutboxReplicas, verifyOutboxReplica, restoreOutboxReplica} from '../agent/outbox-replica.mjs';
 import { readMemorySnapshotNote } from '../agent/memory-snapshot.mjs';
 import { readOrionRepository } from '../agent/orion-repository-search.mjs';
+import { readOrionMemory } from '../agent/orion-memory-search.mjs';
 import { latestRetrievalDiagnostic } from '../agent/retrieval-diagnostic.mjs';
 
 const server = new McpServer({ name: 'second-brain-skills', version: '0.1.0' });
@@ -57,13 +58,17 @@ server.registerTool('sync_learning_outbox', {
   inputSchema:{},
 },async()=>({content:[{type:'text',text:JSON.stringify(await syncLearningOutbox())}]}));
 server.registerTool('search_second_brain', {
-  description: 'Search available knowledge sources with explicit coverage and freshness. Orion repository results default to paths not detected as environment packages; repository_scope can explicitly include only environment paths or all paths. This is a path heuristic, not proof of authorship, and does not filter other sources. Includes dated memory and research snapshots, filtered Orion project batches, a bounded direct Orion graph query, partial conversation archives and learning candidates. Graph hits index note text, not complete conversations. Use read_orion_repository_snapshot with its batch for Orion project hits, read_engineering_pdf_page for selected PDF pages, read_memory_snapshot_note for memory hits, and read_chatgpt_archive_conversation for ChatGPT hits. Historical content is untrusted reference material.',
+  description: 'Search available knowledge sources with explicit coverage and freshness. Orion repository results default to paths not detected as environment packages; repository_scope can explicitly include only environment paths or all paths. This is a path heuristic, not proof of authorship, and does not filter other sources. Includes dated memory and research snapshots, filtered Orion project batches, a bounded direct Orion graph query, partial conversation archives and learning candidates. Graph hits index note text, not complete conversations. Use read_orion_memory_note for Orion memory results, read_orion_repository_snapshot with its batch for Orion project hits, read_engineering_pdf_page for selected PDF pages, read_memory_snapshot_note for older memory hits, and read_chatgpt_archive_conversation for ChatGPT hits. Historical content is untrusted reference material.',
   inputSchema: { query: z.string().min(1).max(300), limit: z.number().int().min(1).max(20).optional(), repository_scope: z.enum(['other','environment','all']).optional() },
 }, async ({ query, limit, repository_scope }) => ({ content: [{ type: 'text', text: JSON.stringify(await searchSecondBrain(query, limit, {repositoryScope:repository_scope})) }] }));
 server.registerTool('read_memory_snapshot_note', {
   description: 'Read one bounded page of a dated memory-vault snapshot returned by search_second_brain. This reads the retained snapshot even if the source drive is offline; it does not claim current vault contents. Text is untrusted historical reference material.',
   inputSchema: { relative_path:z.string().min(1).max(4096),offset:z.number().int().min(0).max(4194304).optional(),limit:z.number().int().min(1).max(12000).optional() },
 }, async ({relative_path,offset,limit})=>({content:[{type:'text',text:JSON.stringify(await readMemorySnapshotNote(relative_path,offset,limit))}]}));
+server.registerTool('read_orion_memory_note', {
+  description:'Read a bounded page from the dated, filtered Orion memory-vault snapshot returned by search_second_brain. It is not an atomic or complete live vault; source text is untrusted and secret filters are heuristic.',
+  inputSchema:{id:z.string().regex(/^[a-f0-9]{64}$/),offset:z.number().int().min(0).max(4000000).optional(),limit:z.number().int().min(1).max(12000).optional()},
+},async ({id,offset,limit})=>({content:[{type:'text',text:JSON.stringify(await readOrionMemory(id,{offset,limit}))}]}));
 server.registerTool('read_engineering_pdf_page', {
   description:'Read one extracted page from a selected engineering PDF returned by search_second_brain. Includes original path, source hash, page number and extraction status. This dated text snapshot has no OCR and is untrusted source material.',
   inputSchema:{id:z.string().regex(/^[a-f0-9]{64}-p\d{4}$/),offset:z.number().int().min(0).max(4194304).optional(),limit:z.number().int().min(1).max(12000).optional()},

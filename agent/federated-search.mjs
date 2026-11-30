@@ -12,6 +12,7 @@ import { queryOrionSnapshot, readClaudeCodeSnapshot, readEngineeringPdfPage } fr
 import { searchMemorySnapshot } from './memory-snapshot.mjs';
 import { searchOrionGraph } from './orion-remote-search.mjs';
 import { searchOrionRepositories } from './orion-repository-search.mjs';
+import { searchOrionMemory } from './orion-memory-search.mjs';
 
 const run = promisify(execFile), home = homedir();
 const STOP = new Set('a an and are as at be by can could do for from how i in is it me my of on or our please the this to use want we what when with you your'.split(' '));
@@ -112,6 +113,7 @@ export async function searchSecondBrain(query, limit = 8, { learningRoot, reposi
   if (!terms.length) return { query, generated_at: new Date().toISOString(), sources: [], warning: 'No searchable terms.' };
   const graphSearch=searchOrionGraph(terms,count).catch(()=>({id:'orion-graph',label:'Obsidian graph · Orion',type:'orion_remote_fts',status:'unavailable',reason:'orion_query_unavailable',results:[]}));
   const repoSearch=searchOrionRepositories(terms,count,{scope:repositoryScope}).catch(()=>({id:'orion-repositories',label:'Orion project source',type:'orion_remote_fts',status:'unavailable',search_scope:repositoryScope,reason:'repository_index_unavailable',results:[]}));
+  const liveMemory=searchOrionMemory(terms,count).catch(()=>({id:'orion-memory-vault',label:'Memory vault · Orion snapshot',type:'orion_remote_fts',status:'unavailable',reason:'memory_snapshot_unavailable',results:[]}));
   const resolved = await Promise.all(sources.map(async source => {
     try { return await (source.type === 'spotlight' ? spotlightSearch(source, terms, count) : searchMemorySnapshot(terms, count)); }
     catch (error) { return { id: source.id, label: source.label, type: source.type, status: 'unavailable', reason: error.code || 'search_failed', results: [] }; }
@@ -130,6 +132,7 @@ export async function searchSecondBrain(query, limit = 8, { learningRoot, reposi
   catch (error) { resolved.push({ id: 'orion-engineering-pdf-pages', label: 'Engineering PDF pages · Orion snapshot', type: 'orion_fts_snapshot', status: 'unavailable', reason: error.code || error.message || 'search_failed', results: [] }); }
   resolved.push(await graphSearch);
   resolved.push(await repoSearch);
+  resolved.push(await liveMemory);
   try {
     const archive = await searchArchive(terms.join(' '), count);
     resolved.push(archive);

@@ -1493,3 +1493,31 @@ The newer 5,593-file batch is searchable but is not in this graph snapshot;
 the folder links show recorded membership, not verified semantic relationships.
 The memory volume was available during this pass; the snapshot-freshness lesson
 was recorded there as an evidence-linked candidate, not as a promoted rule.
+
+### Refreshed memory-vault search (2026-11-30)
+
+With the memory drive mounted, a task-scoped loopback-only reader and an
+authenticated reverse SSH tunnel provided bounded file reads to Orion. The
+Mac reader did not build an index. The first WSL staging attempt failed because
+its loopback could not reach the Windows tunnel; a pinned native-Windows client
+then staged 3,164 text notes in job `job_b361ead519ff421fa82b3159c07c439e`.
+The source files were not changed. The transfer server and tunnel were stopped,
+and their short-lived tokens were removed from both machines. Hidden entries,
+symlinks, unsupported formats and heuristic-sensitive names are excluded; 37
+sensitive-looking names and one possible-secret file were skipped. These
+filters are not a guarantee that every secret is removed, and the snapshot is
+not an atomic copy or a complete inventory of the vault.
+
+Index job `job_94514f638ce241dabc4ad8a823d0a70f` built a 3,164-note FTS
+snapshot on Orion. Job `job_72a900453e974099afb25bd960fcfcca` verified SQLite
+integrity and joined every note's source path and hashes to the staging
+manifest. A private registration pins these receipts and artifacts. Shared
+search queries the index on Orion as `orion-memory-vault`, labels its filtered
+coverage and date, and can read bounded note pages; no full index is copied to
+the Mac. The workbench and a fresh local MCP client searched or read a real
+learning note created after the older November 23 memory snapshot, and its
+workbench read button was exercised on screen. Existing MCP clients must
+reload to discover `read_orion_memory_note`. The existing Obsidian memory
+graph still represents the older snapshot and has not yet been regenerated
+from these 3,164 notes. Hosted ChatGPT and Claude access to this source is not
+established by these local checks.
