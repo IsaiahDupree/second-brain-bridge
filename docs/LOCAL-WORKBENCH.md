@@ -977,6 +977,20 @@ reproduced the same manifest and file count. This documents the artifact; it
 does not by itself establish a displayed graph or full corpus coverage.
 The local node-status plugin also reports repository file notes and repository
 hubs separately when that layer is present; graph filters can hide them.
+The extracted vault was transferred over authenticated SFTP to a new private
+Mac vault and opened in Obsidian. The status panel reported 16,430 Markdown
+notes, including 12,350 repository file notes and 53 repository hubs. A copied
+node matched its verified Orion source byte for byte, and its workbench reader
+returned source content. The actual filtered Graph View and status panel were
+captured through JetKVM as `obsidian-repository-graph-20261129-v1.png` in the
+private `SecondBrainBridge/captures` directory. Its default graph excludes the
+large memory and repository-file layers to reduce visual load; the note count
+is not the number of vertices visible in that screenshot.
+
+The subsequent scan starting at folder 66 timed out before producing its
+manifest after staging over 40,000 files. Its partial output was retained but
+not registered, and is not included in the counts above. Resumable staging or
+smaller bounded source partitions are still needed for that part of the corpus.
 
 The Mac's Claude Code and Claude Desktop configuration files both register the
 local `second-brain-skills` MCP server. A fresh MCP client launched using the
