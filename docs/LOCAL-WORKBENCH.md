@@ -992,6 +992,21 @@ manifest after staging over 40,000 files. Its partial output was retained but
 not registered, and is not included in the counts above. Resumable staging or
 smaller bounded source partitions are still needed for that part of the corpus.
 
+`orion/recover_repository_stage.py` verifies a timed-out staging tree in
+bounded, resumable passes. It validates the original source-path encoding,
+content hash, staged filename, safety filters and file identity, and records
+only path/hash metadata in a private SQLite checkpoint. The selected project
+inventory and staged filename inventory are pinned; changed files or a changed
+inventory fail closed. A resource-specific file lock prevents concurrent writes
+to the same checkpoint. Recovery is labeled an interrupted partial snapshot,
+not completion of the source folders. The caller must check that the original
+job is terminal and review the private Windows ACLs before invoking the helper.
+
+For the interrupted batch 66, Orion's recursive ACL check passed for 42,961
+entries and the first real recovery pass verified 100 of 42,959 staged files.
+The private checkpoint and lock ACLs passed. A further bounded pass was started;
+the recovered data is not yet registered for search or added to the graph.
+
 The Mac's Claude Code and Claude Desktop configuration files both register the
 local `second-brain-skills` MCP server. A fresh MCP client launched using the
 actual Claude Code registration discovered skill search, knowledge search,
