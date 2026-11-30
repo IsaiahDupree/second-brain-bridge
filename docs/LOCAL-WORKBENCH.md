@@ -1120,13 +1120,37 @@ replacements. Registration verified the job receipts, source inventory, ACLs,
 artifact hashes and a separate query. Live shared search and the workbench
 reported 65,290 indexed repository records across 28 available batches; a
 batch-91 result was read with its dated filtered-coverage label. This does not
-mean all source files or the earlier interrupted folders are complete. Folders
-96–169 remain outside these registered stages. The compact Obsidian graph and
-folder browser predate batch 91 and have not yet been refreshed for it.
+mean all source files or the earlier interrupted folders are complete. At
+that point folders 96–169 remained outside the registered stages. The compact
+Obsidian graph and folder browser predate batch 91 and have not yet been
+refreshed for it.
 Recent mailbox search found the old expired Claude confirmation and an older
 OpenAI privacy report, but no completed recent conversation export. A bounded
 Spotlight query on the external drive did not complete, so it does not establish
 whether an export exists there.
+
+The next filtered stage covered top-level folder indices 96–100. Orion stage
+job `job_9a40d03a76c3401480f7b2aab84cb18d` selected 3,532 eligible files;
+index job `job_241129b900d34d23a8ae149becaa3216` indexed them without UTF-8
+replacement. Registration checked the job receipts, pinned folder inventory,
+private ACLs and artifact hashes. A fresh shared search reported 68,822
+repository records across 29 available batches, and a batch-96 result was
+read through the repository reader. These counts include 22 recovered partial
+shards, so they are not a count of completely indexed projects. Folders
+101–169 remain outside the registered stages; the compact Obsidian graph and
+folder browser still predate batches 91 and 96.
+
+On November 29 at approximately 11:53 p.m. Eastern, the Claude Pro usage page
+showed use-after-limit credits switched off. Two bounded Claude Code sessions
+were started for a document extractor and a link audit. Despite restricting
+their built-in tools, the default configuration eagerly started globally
+configured MCP servers, including the Mac-prohibited Remotion MCP process.
+Both task-owned sessions and their children were stopped. Retries using
+`--strict-mcp-config` and an explicit empty MCP configuration stopped with
+Claude's session-limit message (reset 2:20 a.m. Eastern); no agent-produced
+implementation or audit is claimed. Future runs must isolate or audit MCP
+startup before launching. Learning candidate `a4cdea0c7e6f741002508731`
+records the observed issue and is not an automatically promoted rule.
 
 A bounded Claude Code Pro session on the Mac subsequently used the configured
 shared MCP server to search the expanded index and read a batch-41 repository
