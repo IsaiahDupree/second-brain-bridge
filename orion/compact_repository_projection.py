@@ -11,6 +11,7 @@ import hashlib
 import io
 import json
 from pathlib import Path
+import re
 import tarfile
 import time
 
@@ -33,6 +34,9 @@ def build(source: Path, source_sha256: str, output: Path) -> dict:
         raise ValueError('repository projection is incomplete')
     linked = Counter()
     for name in hubs:
+        folder = re.search(r' ([a-f0-9]{16})\.md\Z', name)
+        if not folder:
+            raise ValueError('invalid repository hub identity')
         lines = entries[name].decode('utf-8', 'strict').splitlines()
         prefix, children = [], []
         for line in lines:
@@ -49,7 +53,7 @@ def build(source: Path, source_sha256: str, output: Path) -> dict:
         prefix += ['', f'{len(children):,} indexed source-file notes belong to this folder in the full Orion projection.',
                    'Those file notes are omitted from this lightweight overview vault. '
                    'Use the Second Brain Workbench to search and read the registered source snapshots.',
-                   '', '[Open Second Brain Workbench](http://127.0.0.1:8842/)']
+                   '', f'[Browse indexed files](http://127.0.0.1:8842/?repository={folder.group(1)})']
         entries[name] = ('\n'.join(prefix) + '\n').encode('utf-8')
     if set(linked) != file_names or any(count != 1 for count in linked.values()):
         raise ValueError('repository membership is incomplete or duplicated')

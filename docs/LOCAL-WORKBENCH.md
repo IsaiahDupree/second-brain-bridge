@@ -1058,6 +1058,29 @@ vertices are a filtered subset of the vault count; the overview is not the full
 the full Orion projection has not yet been opened in Obsidian or registered as
 the graph-query source.
 
+### Repository folder drill-down (2026-11-29)
+
+Orion job `job_a3847f3e93784016abacba21e532bbe2` built a private, pinned
+folder-membership SQLite index from the full projection: 69 folders and
+55,309 file records. The index verifies that every file node appears in exactly
+one hub and retains each record's batch and partial-coverage label. The
+workbench now pages these records and can open a source snapshot. Each of the
+69 compact overview hubs links to its folder page; the copy was changed only
+after checking all hub contents against the archived overview. A real JetKVM
+interaction opened the `11labs` hub, followed its link, and read its README.
+
+An Orion audit (`job_614caa05c8c44dfaaa69c36de5afa9e8`) found 42,688 of the
+55,309 paths inside directories matching a Python-environment or `node_modules`
+heuristic; 12,621 did not match. This is not a measure of authorship or a
+complete dependency classifier. Folder pages default to the nonmatching paths
+and allow switching to environment or all paths without deleting records.
+The general federated search has not yet been filtered by this heuristic, so
+its ranking can still return dependency files. In one live folder check,
+`OpenSourceTTSComparison` had 41,726 total records, 41,242 heuristic
+environment paths, and 484 other paths. The UI displayed those counts and
+marked recovered records partial. The actual UI capture is
+`SecondBrainBridge/captures/repository-folder-filter-20261130-v1.png`.
+
 A bounded Claude Code Pro session on the Mac subsequently used the configured
 shared MCP server to search the expanded index and read a batch-41 repository
 snapshot. Its recorded tool transcript includes actual search and repository

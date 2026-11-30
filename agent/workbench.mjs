@@ -19,6 +19,7 @@ import { startOutboxReplication } from './auto-outbox-replica.mjs';
 import { verifyEvidenceReplica, restoreEvidenceReplica, repairEvidenceReplica } from './evidence-replica.mjs';
 import { agentObservations } from './agent-observations.mjs';
 import { readOrionRepository } from './orion-repository-search.mjs';
+import { browseOrionRepository } from './orion-repository-browser.mjs';
 import { latestRetrievalDiagnostic } from './retrieval-diagnostic.mjs';
 
 const home = homedir();
@@ -104,6 +105,7 @@ export function createWorkbench({ learningRoot, evidenceRoot } = {}) {
       if (url.pathname === '/api/search') { const data = await searchSecondBrain((url.searchParams.get('q') || '').slice(0, 300)); res.writeHead(200, { ...headers, 'Content-Type': 'application/json' }); return res.end(JSON.stringify(data)); }
       if (url.pathname === '/api/chatgpt-conversation') { const data = await readArchiveConversation(url.searchParams.get('id') || '', { limit: 10, offset: Number(url.searchParams.get('offset') || 0), branch: url.searchParams.get('branch') || 'current' }); res.writeHead(200, { ...headers, 'Content-Type': 'application/json' }); return res.end(JSON.stringify(data)); }
       if (url.pathname === '/api/orion-repository-note') { const data = await readOrionRepository(url.searchParams.get('id') || '', {batch:Number(url.searchParams.get('batch')||0),offset:Number(url.searchParams.get('offset')||0)}); res.writeHead(200, { ...headers, 'Content-Type': 'application/json' }); return res.end(JSON.stringify(data)); }
+      if (url.pathname === '/api/repository-folder') { const data = await browseOrionRepository(url.searchParams.get('id') || '', {offset:Number(url.searchParams.get('offset')||0),limit:50,scope:url.searchParams.get('scope')||'other'}); res.writeHead(200, { ...headers, 'Content-Type': 'application/json' }); return res.end(JSON.stringify(data)); }
       if (url.pathname === '/api/chatgpt-learnings') { const data = await searchArchiveLearnings((url.searchParams.get('q') || '').slice(0,300),{limit:10,offset:Number(url.searchParams.get('offset') || 0)}); res.writeHead(200, { ...headers, 'Content-Type': 'application/json' }); return res.end(JSON.stringify(data)); }
       if (url.pathname === '/api/chatgpt-learning-check') { const data = await checkArchiveLearningSource(url.searchParams.get('id') || '',{learningOptions:{learningRoot},evidenceRoot}); res.writeHead(200, { ...headers, 'Content-Type': 'application/json' }); return res.end(JSON.stringify(data)); }
       if (url.pathname === '/api/evidence-replica-verify') { const data = await verifyEvidenceReplica(url.searchParams.get('id') || '',{learningRoot}); res.writeHead(200, { ...headers, 'Content-Type': 'application/json' }); return res.end(JSON.stringify(data)); }

@@ -1,5 +1,6 @@
 import json
 import io
+import hashlib
 from pathlib import Path
 import sqlite3
 import tempfile
@@ -12,6 +13,8 @@ from build_recovered_repository_shard import build as build_shard
 from build_recovered_repository_shards import run as build_shards
 from query_repository_snapshot import query
 from enrich_obsidian_repositories import build as build_graph
+from build_repository_browser import build as build_browser
+from query_repository_browser import query as browse_folder
 from stage_repository_corpus import stage
 
 
@@ -139,6 +142,14 @@ class RecoveryTest(unittest.TestCase):
         with tarfile.open(graph, 'r:gz') as archive:
             bodies = [archive.extractfile(m).read().decode() for m in archive if '/Files/' in m.name]
         self.assertTrue(all('recovered partial interrupted' in body for body in bodies))
+        browser = self.root / 'browser.sqlite'
+        build_browser(graph, file_sha(graph), browser)
+        folder = hashlib.sha256(b'Project').hexdigest()[:16]
+        first = browse_folder(browser, file_sha(browser), folder, 0, 1)
+        second = browse_folder(browser, file_sha(browser), folder, first['next_offset'], 1)
+        self.assertEqual(first['total'], 2)
+        self.assertIsNone(second['next_offset'])
+        self.assertTrue(all(page['files'][0]['coverage'] == 'recovered_partial_interrupted_repository_stage' for page in (first, second)))
         with self.assertRaisesRegex(ValueError, 'already exists'):
             build_shard(self.journal, file_sha(self.journal), plan_path, file_sha(plan_path),
                         self.stage, self.root, 66000)

@@ -9,6 +9,8 @@ import unittest
 
 from build_index import build as build_index
 from compact_repository_projection import build as build_overview
+from build_repository_browser import build as build_browser
+from query_repository_browser import query as query_browser
 from enrich_obsidian_conversations import sha
 from enrich_obsidian_repositories import build, valid_source_path
 from stage_repository_corpus import stage
@@ -86,10 +88,35 @@ class RepositoryGraphTest(unittest.TestCase):
         self.assertFalse(any('/Repository Snapshots/Files/' in name for name in files))
         self.assertTrue(all('1 indexed source-file notes' in text for name, text in files.items()
                             if '/Repository Snapshots/Projects/' in name))
+        self.assertTrue(all('?repository=' in text for name, text in files.items()
+                            if '/Repository Snapshots/Projects/' in name))
         self.assertIn('those file notes are not in this overview vault',
                       files['Second Brain Projection/Repository Snapshots/Repository Snapshots.md'])
         with self.assertRaisesRegex(ValueError, 'SHA-256 mismatch'):
             build_overview(full, '0' * 64, self.root / 'bad-overview.tar.gz')
+
+    def test_repository_browser_reads_real_generated_membership(self):
+        full = self.root / 'full.tar.gz'; self.make(full)
+        index = self.root / 'browser.sqlite'; result = build_browser(full, sha(full), index)
+        self.assertEqual((result['files'], result['folders']), (2, 2))
+        folder = hashlib.sha256(b'Alpha').hexdigest()[:16]
+        page = query_browser(index, sha(index), folder, 0, 1)
+        self.assertEqual(page['name'], 'Alpha')
+        self.assertEqual(page['total'], 1)
+        self.assertEqual(page['files'][0]['path'], 'Alpha/README.md')
+        self.assertEqual(page['files'][0]['batch'], 0)
+        self.assertEqual(page['files'][0]['coverage'], 'filtered_orion_coding_batch_snapshot')
+        self.assertIsNone(page['next_offset'])
+        with sqlite3.connect(index) as db:
+            db.execute('INSERT INTO files VALUES (?,?,?,?,?)', (folder, 'Alpha/venv_tools/lib/site-packages/example.py', 'a'*64, 0, 'filtered_orion_coding_batch_snapshot'))
+        digest=sha(index)
+        other=query_browser(index,digest,folder,0,10,'other')
+        environment=query_browser(index,digest,folder,0,10,'environment')
+        self.assertEqual((other['all_count'],other['environment_count'],other['total']), (2,1,1))
+        self.assertEqual(other['files'][0]['path'],'Alpha/README.md')
+        self.assertTrue(environment['files'][0]['environment_path'])
+        with self.assertRaises(ValueError): query_browser(index, sha(index), '../bad', 0, 1)
+        with self.assertRaises(ValueError): query_browser(index, '0' * 64, folder, 0, 1)
 
     def test_legacy_first_batch_registration_without_start_index(self):
         self.reg.pop('start_index')
