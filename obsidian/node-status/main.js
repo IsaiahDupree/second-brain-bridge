@@ -18,6 +18,9 @@ class NodeStatusView extends ItemView {
     const repoFiles = files.filter(f => f.path.startsWith('Second Brain Projection/Repository Snapshots/Files/')).length;
     const repoHubs = files.filter(f => f.path.startsWith('Second Brain Projection/Repository Snapshots/Projects/')).length;
     if (repoFiles || repoHubs) root.createEl('p', {text: `${repoFiles.toLocaleString()} repository file notes · ${repoHubs.toLocaleString()} repository hubs`});
+    const memoryNotes = files.filter(f => f.path.startsWith('Second Brain Projection/Memory Snapshot/Notes/')).length;
+    const memoryHubs = files.filter(f => f.path.startsWith('Second Brain Projection/Memory Snapshot/Folders/')).length;
+    if (memoryNotes || memoryHubs) root.createEl('p', {text: `${memoryNotes.toLocaleString()} memory note nodes · ${memoryHubs.toLocaleString()} memory folder hubs`});
     const pdfPages = files.filter(f => f.path.startsWith('Second Brain Projection/Engineering PDFs/Pages/')).length;
     const pdfDocuments = files.filter(f => f.path.startsWith('Second Brain Projection/Engineering PDFs/Documents/')).length;
     if (pdfPages || pdfDocuments) root.createEl('p', {text: `${pdfDocuments.toLocaleString()} PDF documents · ${pdfPages.toLocaleString()} page notes`});
