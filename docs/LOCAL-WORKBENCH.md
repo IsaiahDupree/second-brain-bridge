@@ -1862,3 +1862,12 @@ submission errors remain unknown and are not retried automatically. A live
 resume revalidated the first three registrations and observed the rate-limited
 wait; this is not a general test of interrupted-job recovery. The rate limit
 is respected rather than reset or bypassed.
+
+The workbench accepts a direct repository-source reference as
+`?repository_file=<64-hex-id>&batch=<registered-batch>`. It validates both
+fields, uses the existing bounded Orion reader, labels the source as a dated
+untrusted snapshot and pages long text. A live check confirmed that the running
+workbench serves the updated page and that the matching batch-121 API read
+succeeds; the workbench regression suite passed. The new view has not yet been
+visually verified in a browser because the unrelated macOS prompt still covers
+the application.
