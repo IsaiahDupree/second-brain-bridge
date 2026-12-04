@@ -1850,3 +1850,15 @@ local runner lock. The runner polls active Orion jobs every 10 seconds; the
 original already-running process used the earlier five-second interval until
 it exits. This checks concurrent local runner exclusion, not recovery from a
 process crash or network partition.
+
+The subsequent 141–170 run registered batches 141, 146 and 151, then hit the
+Orion API's `agents.start` rate limit during preparation for batch 156. The
+API returned HTTP 429; its pinned running implementation checks the limit
+before dispatch, and a status check confirmed that the requested job ID did not
+exist. That specific checkpoint was reconciled with this evidence. The runner
+now recognizes only that exact rate-limit response from the pinned handler,
+rechecks the job's absence, and waits before retrying the same ID. Other
+submission errors remain unknown and are not retried automatically. A live
+resume revalidated the first three registrations and observed the rate-limited
+wait; this is not a general test of interrupted-job recovery. The rate limit
+is respected rather than reset or bypassed.

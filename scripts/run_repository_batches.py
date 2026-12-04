@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Run finite verified Orion repository batches with durable job checkpoints."""
-import argparse,fcntl,hashlib,json,os,re,stat,subprocess,sys,tempfile,time,uuid
+import argparse,fcntl,hashlib,json,os,re,stat,subprocess,sys,tempfile,time,urllib.error,uuid
 from pathlib import Path
 from import_orion_snapshot import call,private_dir
 from register_orion_repository_batch import BASE,CHECKER,CHECKER_HASH,STAGE_BUNDLES,WINDOWS,completed,powershell,register
@@ -11,6 +11,7 @@ VERIFIER_SHA='5ee82e0fae5219cb488eb736e83a0dedaf3f9ae295312ecb58e57cdaa3491252'
 PREPARE='repository-prepare-index-13968aeca1d84f47b63cb8c468dc7624.py'
 PREPARE_SHA='124424a0111901e15a5c9f64d63197ead3b893945e9316704e5e0f187ac05339'
 HEX=re.compile(r'[a-f0-9]{64}\Z');JOB=re.compile(r'job_[a-f0-9]{32}\Z')
+CONTROL_SHA='8ca1eed7b4e931ef5cdb7c5f82b833345c7af8360db5b1c5d4142c890b283ceb'
 
 def write_state(path,state):
     fd,name=tempfile.mkstemp(prefix='.run-',dir=path.parent)
@@ -36,18 +37,54 @@ $a=& $c -Path $p -Recurse|ConvertFrom-Json;$b=& $c -Path $h|ConvertFrom-Json;[ps
     r=powershell(ps)
     if r.get('private') is not True:raise ValueError('staged ACL rejected')
 
+def confirm_rate_control():
+    # This exact Orion release checks its limit and returns 429 before it
+    # dispatches the requested job. Do not assume that for an unknown server.
+    ps="""$p='C:/orion/releases/orion-control-plane-everreach-native-20261127/control-api/orion_control_api.py';$h=Invoke-RestMethod -Uri 'http://127.0.0.1:8788/api/health';$x=Get-CimInstance Win32_Process -Filter ('ProcessId='+$h.pid);[pscustomobject]@{sha=(Get-FileHash $p -Algorithm SHA256).Hash.ToLower();command=$x.CommandLine}|ConvertTo-Json -Compress"""
+    r=powershell(ps)
+    if r.get('sha')!=CONTROL_SHA or 'C:\\orion\\releases\\orion-control-plane-everreach-native-20261127\\control-api\\orion_control_api.py' not in r.get('command',''):raise ValueError('rate-limit handler identity changed')
+
+def job_absent(identifier):
+    try:call('agents.status',{'job_id':identifier})
+    except urllib.error.HTTPError as error:
+        try:body=json.loads(error.read(4096))
+        except (ValueError,UnicodeError):raise RuntimeError('cannot establish job absence') from error
+        if error.code==500 and body.get('ok') is False and body.get('error')=='job not found: '+identifier:return True
+        raise RuntimeError('cannot establish job absence') from error
+    return False
+
+def rate_limited(error):
+    if not isinstance(error,urllib.error.HTTPError) or error.code!=429:return False
+    try:body=json.loads(error.read(4096))
+    except (ValueError,UnicodeError):return False
+    return body.get('ok') is False and body.get('error')=='rate limit exceeded for agents.start: 30/hour'
+
 def job(state,path,batch,phase,command):
     jobs=state['batches'].setdefault(str(batch),{}).setdefault('jobs',{});saved=jobs.get(phase)
     if saved is None:
         saved={'id':'job_'+uuid.uuid4().hex,'command':command,'submitted':False};jobs[phase]=saved;write_state(path,state)
+        submit=True
+    else:
+        if not JOB.fullmatch(saved.get('id','')) or saved.get('command')!=command:raise ValueError('checkpoint job identity mismatch')
+        submit=saved.get('rate_limited') is True
+    while submit:
+        if saved.get('rate_limited'):
+            confirm_rate_control()
+            if not job_absent(saved['id']):
+                saved.pop('rate_limited',None);saved['submitted']=True;write_state(path,state);break
         event(batch=batch,phase=phase,event='submitting',job_id=saved['id'])
         try:
             response=call('agents.start',{'job_id':saved['id'],'command':command,'cwd':'/mnt/c/orion/workspaces','actor':'second-brain-repository-'+phase})
             if response.get('job_id')!=saved['id']:raise ValueError('unexpected submitted job identity')
-            saved['submitted']=True;write_state(path,state)
-        except Exception:
+            saved['submitted']=True;saved.pop('rate_limited',None);write_state(path,state);break
+        except Exception as error:
+            if rate_limited(error):
+                confirm_rate_control()
+                if not job_absent(saved['id']):raise RuntimeError('rate-limited job unexpectedly exists')
+                saved['rate_limited']=True;write_state(path,state)
+                event(batch=batch,phase=phase,event='rate_limited_waiting',job_id=saved['id'],retry_after_seconds=45)
+                time.sleep(45);continue
             event(batch=batch,phase=phase,event='submission_state_unknown',job_id=saved['id']);raise
-    elif not JOB.fullmatch(saved.get('id','')) or saved.get('command')!=command:raise ValueError('checkpoint job identity mismatch')
     last=0
     while True:
         try:r=call('agents.status',{'job_id':saved['id']})
