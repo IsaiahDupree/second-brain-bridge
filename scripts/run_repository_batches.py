@@ -59,7 +59,7 @@ def job(state,path,batch,phase,command):
             if status!='completed' or r.get('exit_code')!=0:raise RuntimeError('Orion job ended unsuccessfully: '+str(status))
             _,result=completed(saved['id']);saved['submitted']=True;saved['complete']=True;write_state(path,state);return result
         if time.monotonic()-last>=30:event(batch=batch,phase=phase,event='working',job_id=saved['id'],status=status);last=time.monotonic()
-        time.sleep(5)
+        time.sleep(10)
 
 def run_batch(batch,count,state,path,root,inventory):
     entry=state['batches'].setdefault(str(batch),{})

@@ -1844,3 +1844,9 @@ registration without submitting a duplicate. Live shared search reported
 86,309 records across 37 available batches, including 22 partial recovered
 shards. This is still filtered, dated and incomplete coverage; the Obsidian
 repository graph and browser predate the additional batches.
+
+A concurrent resume attempt during the live run was rejected by the shared
+local runner lock. The runner polls active Orion jobs every 10 seconds; the
+original already-running process used the earlier five-second interval until
+it exits. This checks concurrent local runner exclusion, not recovery from a
+process crash or network partition.
