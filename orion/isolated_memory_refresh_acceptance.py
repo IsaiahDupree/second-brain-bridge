@@ -8,6 +8,7 @@ import base64
 import json
 import os
 from pathlib import Path
+import queue
 import secrets
 import shutil
 import socket
@@ -15,6 +16,7 @@ import sqlite3
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 import urllib.request
 import uuid
@@ -24,8 +26,9 @@ def sha(path):return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
 def main():
-    if sys.platform!='win32' or len(sys.argv) not in (7,8) or (len(sys.argv)==8 and sys.argv[7]!='--client-handoff'):raise ValueError('expected extension, bundle, fixture token, port, query bundle and pin on Orion Windows')
+    if sys.platform!='win32' or len(sys.argv) not in (7,8) or (len(sys.argv)==8 and sys.argv[7] not in ('--client-handoff','--registration-handoff')):raise ValueError('expected extension, bundle, fixture token, port, query bundle and pin on Orion Windows')
     handoff=len(sys.argv)==8
+    registration_handoff=handoff and sys.argv[7]=='--registration-handoff'
     extension,bundle,source_token=(Path(x).resolve(strict=True) for x in sys.argv[1:4]);port=int(sys.argv[4])
     query_bundle=Path(sys.argv[5]).resolve(strict=True);query_sha=sys.argv[6]
     if len(query_sha)!=64 or any(c not in '0123456789abcdef' for c in query_sha) or sha(query_bundle)!=query_sha:raise ValueError('query bundle pin mismatch')
@@ -54,11 +57,12 @@ def main():
             shutil.copy2(extension/source,root/dest)
             if sha(root/dest)!=expected['files'][source]:raise ValueError('copied extension changed')
         home=base/'control';home.mkdir();work=base/'work';(work/'jobs').mkdir(parents=True);(work/'inputs').mkdir();private=base/'private';private.mkdir()
-        api_token=secrets.token_hex(32);tokenfile=home/'token';tokenfile.write_text(api_token,encoding='ascii')
+        api_token=source_token.read_text('ascii') if registration_handoff else secrets.token_hex(32);tokenfile=home/'token';tokenfile.write_text(api_token,encoding='ascii')
         new_checker=root/'workers/check_private_acl.ps1';python=Path(sys.executable).resolve(strict=True)
         entry={'bundle_path':str(bundle),'bundle_sha256':sha(bundle),'python_path':str(python),'python_sha256':sha(python),'token_path':str(source_token),'port':port,
                'handler_sha256':sha(root/'workers/memory_refresh_worker.py'),'acl_checker_path':str(new_checker),'acl_checker_sha256':sha(new_checker)}
-        registry=base/'registry.json';registry.write_text(json.dumps({'schema_version':'1.0','sources':{'fixture':entry}}),encoding='utf8');acl(base,True)
+        source_id='memory-vault' if registration_handoff else 'fixture'
+        registry=base/'registry.json';registry.write_text(json.dumps({'schema_version':'1.0','sources':{source_id:entry}}),encoding='utf8');acl(base,True)
         env=os.environ.copy();env.pop('ORION_CONTROL_TOKEN',None)
         env.update({'ORION_CONTROL_HOME':str(home),'ORION_CONTROL_TOKEN_FILE':str(tokenfile),'ORION_CONTROL_BIND':'127.0.0.1','ORION_CONTROL_PORT':'18796',
                     'ORION_WORKER_HOME':str(work),'ORION_WORKER_INPUT_ROOT':str(work/'inputs'),'ORION_WORKER_MIN_FREE_DISK_GB':'100',
@@ -79,7 +83,7 @@ def main():
                         with urllib.request.urlopen('http://127.0.0.1:18796/api/health',timeout=1):break
                     except OSError:time.sleep(.5)
                 else:raise RuntimeError('isolated API unavailable')
-                params={'source_id':'fixture','registry_sha256':sha(registry),'bundle_sha256':sha(bundle),'timeout_sec':120}
+                params={'source_id':source_id,'registry_sha256':sha(registry),'bundle_sha256':sha(bundle),'timeout_sec':120}
                 job=api('workers.submit',{'job_type':'knowledge.memory_refresh','params':params});jid=job['job_id']
                 for _ in range(150):
                     status=api('workers.status',{'job_id':jid,'log_limit':100})
@@ -116,16 +120,28 @@ def main():
                     # A distinct random job-shaped directory is used solely by an
                     # isolated Mac HOME to test the production reader path.
                     production_root=Path('C:/Users/Isaia/AppData/Local/SecondBrainOrion/private/jobs').resolve(strict=True)
-                    acl(production_root);mirror_id='wrk_'+uuid.uuid4().hex;mirror=production_root/mirror_id
-                    mirror.mkdir();mirror_out=mirror/'out';mirror_out.mkdir()
+                    acl(production_root);mirror_id=jid if registration_handoff else 'wrk_'+uuid.uuid4().hex;mirror=production_root/mirror_id
+                    mirror.mkdir();mirror_out=mirror/'out'
                     try:
-                        shutil.copyfile(out/'knowledge.sqlite',mirror_out/'knowledge.sqlite');acl(mirror,True)
+                        if registration_handoff:shutil.copytree(out,mirror_out)
+                        else:
+                            mirror_out.mkdir();shutil.copyfile(out/'knowledge.sqlite',mirror_out/'knowledge.sqlite')
+                        acl(mirror,True)
                         if sha(mirror_out/'knowledge.sqlite')!=receipt['index_sha256']:raise ValueError('fixture copy mismatch')
                     except BaseException:
                         shutil.rmtree(mirror);raise
                     result['handoff_fixture']={'job_id':mirror_id,'sha256':receipt['index_sha256'],'stage_manifest_sha256':receipt['stage_manifest_sha256'],
                       'verification_sha256':sha(out/'verification.json'),'registry_sha256':sha(registry),'bundle_sha256':sha(bundle),'indexed_at':receipt['indexed_at']}
+                    if registration_handoff:
+                        result['handoff_fixture']['files']={p.relative_to(mirror).as_posix():sha(p) for p in mirror.rglob('*') if p.is_file()}
+                        result['handoff_fixture']['directories']=sorted(p.relative_to(mirror).as_posix() for p in mirror.rglob('*') if p.is_dir())
                 print(json.dumps(result),flush=True)
+                if registration_handoff:
+                    signal=queue.Queue(maxsize=1)
+                    threading.Thread(target=lambda:signal.put(sys.stdin.readline().strip()),daemon=True).start()
+                    try:released=signal.get(timeout=120)
+                    except queue.Empty:raise RuntimeError('fixture handoff timed out')
+                    if released!='release':raise RuntimeError('fixture handoff not released')
             finally:
                 process.terminate()
                 try:process.wait(timeout=10)

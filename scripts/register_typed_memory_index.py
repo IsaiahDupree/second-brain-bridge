@@ -1,15 +1,16 @@
 #!/usr/bin/env python3
 """Register a verified typed memory refresh for shared read-only search."""
 import argparse
+import base64
 import datetime
 import fcntl
+import hashlib
 import json
 import os
 from pathlib import Path
 import stat
 import tempfile
 
-from import_orion_projection import fetch
 from import_orion_snapshot import call, private_dir, HEX, JOB
 from register_orion_repository_batch import powershell
 from install_typed_memory_query import CHECKER_PIN, PIN, ROOT
@@ -35,12 +36,12 @@ def safe_record(path):
     return json.loads(path.read_text())
 
 
-def register(job, registry, bundle):
+def register(job, registry, bundle, *, api_call=call):
     if not JOB.fullmatch(job or '') or not HEX.fullmatch(registry or '') or not HEX.fullmatch(bundle or ''):
         raise ValueError('invalid job or pins')
     root = Path.home() / 'Library/Application Support/SecondBrainBridge/orion-snapshots'
     private_dir(root.parent); private_dir(root)
-    state = call('workers.status', {'job_id': job, 'log_limit': 0})
+    state = api_call('workers.status', {'job_id': job, 'log_limit': 0})
     params = state.get('params', {})
     if (state.get('job_id') != job or state.get('status') != 'succeeded' or state.get('job_type') != 'knowledge.memory_refresh'
             or params.get('source_id') != 'memory-vault' or params.get('registry_sha256') != registry or params.get('bundle_sha256') != bundle):
@@ -48,7 +49,16 @@ def register(job, registry, bundle):
     artifacts = [a for a in state.get('artifacts', []) if a.get('name') == 'knowledge.sqlite']
     if len(artifacts) != 1 or not HEX.fullmatch(artifacts[0].get('sha256', '')) or type(artifacts[0].get('bytes')) is not int or not 0 < artifacts[0]['bytes'] <= 256 * 1024**2:
         raise ValueError('invalid index artifact')
-    raw, verification_sha = fetch(job, state, 'verification.json')
+    # The production path uses the saved control-plane client. Tests can use
+    # another real authenticated Orion API; they cannot select arbitrary paths.
+    entry = [a for a in state.get('artifacts', []) if a.get('name') == 'verification.json']
+    if len(entry) != 1 or not HEX.fullmatch(entry[0].get('sha256', '')) or type(entry[0].get('bytes')) is not int or not 0 < entry[0]['bytes'] <= 8 * 1024 * 1024:
+        raise ValueError('invalid verification artifact')
+    fetched = api_call('workers.artifacts', {'job_id': job, 'fetch': 'verification.json'}).get('fetch', {})
+    raw = base64.b64decode(fetched.get('base64', ''), validate=True)
+    verification_sha = entry[0]['sha256']
+    if fetched.get('name') != 'verification.json' or fetched.get('sha256') != verification_sha or len(raw) != entry[0]['bytes'] or hashlib.sha256(raw).hexdigest() != verification_sha:
+        raise ValueError('verification artifact integrity mismatch')
     receipt = json.loads(raw)
     count = receipt.get('note_count')
     if (receipt.get('source_id') != 'memory-vault-live' or receipt.get('verified') is not True or receipt.get('registered') is not False
