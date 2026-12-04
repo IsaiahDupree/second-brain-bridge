@@ -1784,3 +1784,20 @@ recovered partial shards; folder indices 126–169 and exclusions remain outside
 the full registered stages. The Obsidian repository overview and folder
 browser predate this batch. No semantic relationships or hosted-agent access
 are implied by the search result.
+
+### Orion repository batch 126 — 2026-12-04
+
+The project inventory and pinned staging, verification, and preparation
+helpers were rechecked. Stage job `job_66756ffd82d14637b8d0db8755ea9fc2`
+selected 305 text and code files from folder indices 126–130. Its private ACL
+passed; verifier job `job_40870e6705d346fa8eeecdaf7437f549` compared all 305
+staged files with their then-current sources and verified the pinned manifest
+and project inventory. Preparation job `job_b7f4eb26d2b347e487d90f8d5495f053`
+checked pins and ACLs; index job `job_938edf5ae3f24622b9f9c8d414356efc`
+completed and the established receipt, pin, ACL and query checks passed before
+registration. Live shared search returned and read a batch-126 result.
+
+The current search reports 85,623 records across 35 available batches; 22
+are recovered partial shards, folder indices 131–169 are not in the full
+registered stages, and secret and path filters remain heuristic. The compact
+Obsidian repository overview and folder browser predate these newer batches.
