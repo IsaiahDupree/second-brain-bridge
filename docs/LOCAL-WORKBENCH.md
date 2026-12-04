@@ -1698,3 +1698,15 @@ nine empty or image-only pages and no extraction failures. Each installed
 document's first page was read through the workbench API. Node Status v1.0.4
 can separately count the compact document nodes after the plugin is reloaded.
 These checks do not establish hosted ChatGPT or Claude access.
+
+On December 4 at approximately 14:23 UTC, Obsidian's quick switcher in the
+overview vault listed the new book hub and all three document notes. An
+unrelated macOS Photos automation permission prompt appeared before the hub
+could be opened, so the Local Graph and reloaded node-status panel have not
+been visually verified for this layer. The current long-lived Codex MCP
+connection found the book index through the workbench but its older direct
+page reader returned `PDF page not found`; the fresh-client tests recorded
+above passed. At the same time, the installed ChatGPT SecondBrainBridge
+connector's `list_sources` and `search_knowledge` calls returned MCP internal
+errors; that observation does not establish the cause or authorize restarting
+the hosted relay.
