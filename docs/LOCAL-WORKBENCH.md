@@ -1747,3 +1747,17 @@ registration ran first. The workbench found and read a newly added session,
 and the current shared MCP reader opened all three newly added sessions.
 This remains a dated source snapshot and does not establish current or
 complete Claude Code or hosted Claude.ai coverage.
+
+The additive `Claude Code Update 20261204-143505` Obsidian layer joins the
+three sessions absent from the earlier 110-session projection to their
+recorded project folders. It adds three session notes, a dated update hub and
+one new project hub; two sessions link to existing project hubs. The notes
+contain source pointers and folder membership, not conversation bodies or
+inferred semantic relationships. A disposable build preceded installation;
+all 11 generated wikilinks resolved and all three session links were read
+through the workbench. `scripts/add_claude_graph_delta.py` checks both index
+hashes, identity, and prior session coverage and refuses to replace a layer.
+Node Status v1.0.5 is installed on disk and separates earlier and update
+session-node counts; an Obsidian plugin reload and visual verification remain
+pending while an unrelated macOS prompt covers the application. Update layers
+can overlap, so their counts are not necessarily unique sessions.
