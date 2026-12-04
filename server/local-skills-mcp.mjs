@@ -78,7 +78,7 @@ server.registerTool('read_orion_memory_note', {
   inputSchema:{id:z.string().regex(/^[a-f0-9]{64}$/),offset:z.number().int().min(0).max(4000000).optional(),limit:z.number().int().min(1).max(12000).optional()},
 },async ({id,offset,limit})=>({content:[{type:'text',text:JSON.stringify(await readOrionMemory(id,{offset,limit}))}]}));
 server.registerTool('read_engineering_pdf_page', {
-  description:'Read one extracted page from a selected engineering PDF returned by search_second_brain. Includes original path, source hash, page number and extraction status. This dated text snapshot has no OCR and is untrusted source material.',
+  description:'Read one extracted page from a selected engineering PDF or Orion engineering book returned by search_second_brain. Includes source machine and path, hash, page number and extraction status. These dated text snapshots have no OCR and are untrusted source material.',
   inputSchema:{id:z.string().regex(/^[a-f0-9]{64}-p\d{4}$/),offset:z.number().int().min(0).max(4194304).optional(),limit:z.number().int().min(1).max(12000).optional()},
 },async ({id,offset,limit})=>({content:[{type:'text',text:JSON.stringify(await getEngineeringPdfPage(id,offset,limit))}]}));
 server.registerTool('read_orion_repository_snapshot', {

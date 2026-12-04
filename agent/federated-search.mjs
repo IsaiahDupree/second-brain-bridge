@@ -13,6 +13,7 @@ import { searchMemorySnapshot } from './memory-snapshot.mjs';
 import { searchOrionGraph } from './orion-remote-search.mjs';
 import { searchOrionRepositories } from './orion-repository-search.mjs';
 import { searchOrionMemory } from './orion-memory-search.mjs';
+import { searchOrionEngineeringBooks,readOrionEngineeringBook,ownsOrionEngineeringBookPage } from './orion-engineering-books.mjs';
 
 const run = promisify(execFile), home = homedir();
 const STOP = new Set('a an and are as at be by can could do for from how i in is it me my of on or our please the this to use want we what when with you your'.split(' '));
@@ -108,7 +109,7 @@ async function orionSnapshotSearch(sourceId, terms, limit) {
 }
 
 const SOURCE_IDS = ['agent-memory','research','orion-research','orion-chatgpt-archive','orion-book-knowledge',
-  'orion-claude-code-orion','orion-claude-code-mac','orion-engineering-pdf-pages','orion-graph',
+  'orion-claude-code-orion','orion-claude-code-mac','orion-engineering-pdf-pages','orion-engineering-book-pages','orion-graph',
   'orion-repositories','orion-memory-vault','chatgpt-archive','chatgpt-archive-learnings','learning-candidates'];
 
 export async function searchSecondBrain(query, limit = 8, { learningRoot, repositoryScope = 'other', sourceIds } = {}) {
@@ -123,6 +124,7 @@ export async function searchSecondBrain(query, limit = 8, { learningRoot, reposi
   const graphSearch=should('orion-graph') ? searchOrionGraph(terms,count).catch(()=>({id:'orion-graph',label:'Obsidian graph · Orion',type:'orion_remote_fts',status:'unavailable',reason:'orion_query_unavailable',results:[]})) : null;
   const repoSearch=should('orion-repositories') ? searchOrionRepositories(terms,count,{scope:repositoryScope}).catch(()=>({id:'orion-repositories',label:'Orion project source',type:'orion_remote_fts',status:'unavailable',search_scope:repositoryScope,reason:'repository_index_unavailable',results:[]})) : null;
   const liveMemory=should('orion-memory-vault') ? searchOrionMemory(terms,count).catch(()=>({id:'orion-memory-vault',label:'Memory vault · Orion snapshot',type:'orion_remote_fts',status:'unavailable',reason:'memory_snapshot_unavailable',results:[]})) : null;
+  const engineeringBooks=should('orion-engineering-book-pages') ? searchOrionEngineeringBooks(terms,count).catch(()=>({id:'orion-engineering-book-pages',label:'Engineering books · Orion snapshot',type:'orion_remote_fts',status:'unavailable',reason:'book_snapshot_unavailable',results:[]})) : null;
   const resolved = await Promise.all(sources.filter(source=>should(source.id)).map(async source => {
     try { return await (source.type === 'spotlight' ? spotlightSearch(source, terms, count) : searchMemorySnapshot(terms, count)); }
     catch (error) { return { id: source.id, label: source.label, type: source.type, status: 'unavailable', reason: error.code || 'search_failed', results: [] }; }
@@ -160,6 +162,7 @@ export async function searchSecondBrain(query, limit = 8, { learningRoot, reposi
   if (graphSearch) resolved.push(await graphSearch);
   if (repoSearch) resolved.push(await repoSearch);
   if (liveMemory) resolved.push(await liveMemory);
+  if (engineeringBooks) resolved.push(await engineeringBooks);
   if (should('chatgpt-archive')) try {
     const archive = await searchArchive(terms.join(' '), count);
     resolved.push(archive);
@@ -184,6 +187,7 @@ export async function getClaudeCodeSession(id, offset = 0, limit = 10000) {
 }
 
 export async function getEngineeringPdfPage(id, offset=0, limit=10000) {
+  if(await ownsOrionEngineeringBookPage(id))return await readOrionEngineeringBook(id,{offset,limit});
   const {path,manifest}=await verifiedOrionSnapshot('engineering-pdf-pages');
   const result=await readEngineeringPdfPage(path,id,offset,limit);
   return {...result,job_id:manifest.job_id,snapshot_artifact_sha256:manifest.sha256,coverage:'selected_pdf_pages_text_only_no_ocr'};
