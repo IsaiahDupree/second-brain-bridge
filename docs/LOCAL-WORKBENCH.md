@@ -1933,4 +1933,68 @@ batches beginning with `--start-batch` (default 121), checks their pins and
 refuses to replace an existing dated layer. After later batches are registered,
 start a new additive update at the first batch not already represented to avoid
 duplicating earlier project nodes. Node Status v1.0.6 is installed on disk and
-counts update project nodes separately; a plugin reload remains pending.
+counts update project nodes separately; a plugin reload was pending at the time.
+
+### Obsidian verification and overlapping engineering layers (2026-12-04)
+
+After the unrelated macOS prompt cleared, JetKVM showed the actual overview
+vault. Opening `Repository Update 20261204-151446` displayed its 28 project
+nodes in Obsidian Local Graph; the hub describes 6,020 dated source references.
+Opening `Engineering Books 20261204-154358` displayed the six-document hub and
+its connected document nodes. These are membership edges, not asserted semantic
+relationships. Actual captures are in the private local `SecondBrainBridge`
+captures directory as `obsidian-repository-update-node-status-20261204.png`
+and `obsidian-engineering-node-status-20261204.png`.
+From the engineering hub, a physical JetKVM interaction opened `Chapter 7`,
+then its first source-page link opened the workbench in Safari and displayed
+page 1 of 42 from the dated Orion index. The extracted text has no OCR and may
+not preserve the source layout. The observed page is retained privately as
+`obsidian-engineering-page-open-20261204.png`; the graph was returned to the
+foreground afterward.
+
+Node Status v1.0.7 was installed from the reviewed local source with a private
+backup of the preceding files. After toggling the plugin in Obsidian and opening
+its panel, the actual UI displayed the two engineering layers separately: six
+document nodes at 15:43 UTC and three at 13:57 UTC, with an overlap warning.
+These are node counts, not nine unique documents. At the time of observation it
+reported 8,046 Markdown notes in the overview vault; this count can change as
+learnings arrive and is not the number of all indexed Orion files. The panel's
+separately dated 83,885 Orion repository count is an older snapshot, not the
+current federated index total.
+
+Repository batch 156 remains checkpointed after a previously confirmed
+pre-dispatch rate-limit rejection. A fresh `agents.status` check timed out
+starting Ubuntu; a Windows-side WSL listing showed Ubuntu stopped while
+Docker Desktop's separate WSL distribution was running. Native Orion search
+and typed Windows jobs remain available. A later bounded `wsl ... /bin/true`
+returned exit zero, but a subsequent `agents.status` still timed out. Do not
+infer that the batch ran or restart shared WSL/Docker to clear this condition.
+A later probe took 14.47 seconds to start Ubuntu, longer than the API's
+10-second subprocess timeout. Once warm, Python and the job-status runner
+responded quickly and the latter returned `job not found` for the recorded ID.
+The checkpointed batch runner was resumed with that same ID; see its subsequent
+checkpoint and job receipts for actual completion and registration.
+The resumed run completed and registered batches 156, 161 and 166 with 535,
+758 and 73 filtered files respectively, each with a verified source read. A
+fresh shared search reported 91,271 filtered records across 43 available
+batches, including 22 previously recovered partial shards. The 170-folder
+inventory has now been traversed by the staged batch sequence, but this is
+not proof that every folder, excluded file, or other data source is indexed.
+The separately installed hosted ChatGPT connector still returned internal
+errors for read-only list and search calls on this date; the cause is unknown.
+
+Job `wrk_3b6ce15798224fa1aeff7b455f190ccb` added a compact repository update
+layer for batches 156, 161 and 166: 11 project nodes, one hub and 1,366 source
+links. Its disposable fixture passed first; the installed layer's wikilinks and
+source-link identities were checked, and its actual Local Graph was opened in
+Obsidian. The private JetKVM capture is
+`obsidian-repository-final-index-20261204.png`.
+
+Node Status v1.0.8 adds an on-demand loopback check of the live workbench's
+repository source status; it does not poll in the background. It validates the
+workbench identity and displays the checked record count, available and
+registered batches, partial-batch count and timestamp separately from the old
+projection's file-note count. The actual Obsidian button was clicked through
+JetKVM and displayed 91,271 records and 43/43 available batches. The user must
+click again for a later check; these filtered records can include dependencies
+and are not unique graph nodes. The UI does not establish hosted-agent access.

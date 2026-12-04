@@ -1,9 +1,9 @@
-const { Plugin, ItemView } = require('obsidian');
+const { Plugin, ItemView, requestUrl } = require('obsidian');
 const VIEW = 'second-brain-node-status';
 const PAGE_SIZE = 50;
 
 class NodeStatusView extends ItemView {
-  constructor(leaf, plugin) { super(leaf); this.plugin = plugin; this.page = 0; this.query = ''; this.selected = null; }
+  constructor(leaf, plugin) { super(leaf); this.plugin = plugin; this.page = 0; this.query = ''; this.selected = null; this.indexStatus = null; this.indexError = false; }
   getViewType() { return VIEW; }
   getDisplayText() { return 'Second Brain Node Status'; }
   getIcon() { return 'network'; }
@@ -37,8 +37,16 @@ class NodeStatusView extends ItemView {
     const pdfPages = files.filter(f => f.path.startsWith('Second Brain Projection/Engineering PDFs/Pages/')).length;
     const pdfDocuments = files.filter(f => f.path.startsWith('Second Brain Projection/Engineering PDFs/Documents/')).length;
     if (pdfPages || pdfDocuments) root.createEl('p', {text: `${pdfDocuments.toLocaleString()} PDF documents · ${pdfPages.toLocaleString()} page notes`});
-    const bookNodes = files.filter(f => /^Second Brain Projection\/Engineering Books \d{8}-\d{6}\/Documents\//.test(f.path)).length;
-    if (bookNodes) root.createEl('p', {text: `${bookNodes.toLocaleString()} engineering book document nodes · page links open the Orion index`});
+    const bookLayers = new Map();
+    for (const file of files) {
+      const match = /^Second Brain Projection\/Engineering Books (\d{8}-\d{6})\/Documents\//.exec(file.path);
+      if (match) bookLayers.set(match[1], (bookLayers.get(match[1]) || 0) + 1);
+    }
+    for (const [key, count] of [...bookLayers.entries()].sort(([a],[b]) => b.localeCompare(a))) {
+      const date = `${key.slice(0,4)}-${key.slice(4,6)}-${key.slice(6,8)} ${key.slice(9,11)}:${key.slice(11,13)} UTC`;
+      root.createEl('p', {text: `Engineering documents ${date}: ${count.toLocaleString()} document nodes · pages open in Orion index`});
+    }
+    if (bookLayers.size > 1) root.createEl('p', {text:'Engineering snapshot layers may overlap; document nodes are not a unique document count.', cls:'sb-note'});
     const claudeBase = files.filter(f => f.path.startsWith('Second Brain Projection/Conversations/Claude Code Mac/')).length;
     const claudeUpdates = files.filter(f => /^Second Brain Projection\/Claude Code Update \d{8}-\d{6}\/Sessions\//.test(f.path)).length;
     if (claudeBase || claudeUpdates) root.createEl('p', {text: `Claude Code Mac: ${claudeBase.toLocaleString()} earlier session nodes · ${claudeUpdates.toLocaleString()} update session nodes`});
@@ -48,6 +56,13 @@ class NodeStatusView extends ItemView {
       root.createEl('p', {text: `Orion snapshot: ${snapshot.repository_file_notes.toLocaleString()} repository file notes; omitted from this overview vault.`});
       root.createEl('p', {text: `Dated ${snapshot.date} · filtered and partly recovered`, cls: 'sb-note'});
     }
+    const checkIndex = root.createEl('button', {text:'Check current Orion index'});
+    checkIndex.onclick = async () => { checkIndex.disabled = true; checkIndex.setText('Checking Orion index…'); await this.refreshIndexStatus(); this.render(); };
+    if (this.indexStatus) {
+      const s = this.indexStatus;
+      root.createEl('p', {text:`Orion search: ${s.records.toLocaleString()} indexed records · ${s.available}/${s.registered} batches available · ${s.partial} recovered partial batches`});
+      root.createEl('p', {text:`Checked ${s.checkedAt}. Filtered source records can include dependencies; they are not unique notes or visible graph nodes.`, cls:'sb-note'});
+    } else if (this.indexError) root.createEl('p', {text:'Orion index status unavailable. The dated projection count above is unchanged.', cls:'sb-note'});
     root.createEl('p', {text: 'Graph filters, attachments, tags and unresolved links can make the visible graph count different.', cls: 'sb-note'});
     const search = root.createEl('input', {type: 'search', placeholder: 'Filter notes by name or path'});
     search.value = this.query;
@@ -70,6 +85,18 @@ class NodeStatusView extends ItemView {
       button.onclick = () => { this.selected = file.path; this.render(); };
     }
     if (this.selected) this.renderDetails(root, this.selected);
+  }
+  async refreshIndexStatus() {
+    try {
+      const health = await requestUrl({url:'http://127.0.0.1:8842/api/health', throw:false});
+      if (health.status !== 200 || health.json?.service !== 'second-brain-workbench' || health.json?.search_api !== 2) throw Error('Workbench unavailable');
+      const response = await requestUrl({url:'http://127.0.0.1:8842/api/search?q=repository&limit=1&source_id=orion-repositories', throw:false});
+      if (response.status !== 200 || response.text.length > 2000000) throw Error('Search unavailable');
+      const data = response.json, source = data?.sources?.find(x => x.id === 'orion-repositories');
+      if (!source || source.status !== 'available' || ![source.note_count,source.registered_batches,source.available_batches,source.partial_batches].every(x => Number.isSafeInteger(x) && x >= 0) || source.available_batches > source.registered_batches || source.partial_batches > source.registered_batches || !Number.isFinite(Date.parse(data.generated_at))) throw Error('Invalid index status');
+      this.indexStatus = {records:source.note_count, registered:source.registered_batches, available:source.available_batches, partial:source.partial_batches, checkedAt:new Date(data.generated_at).toLocaleString()};
+      this.indexError = false;
+    } catch { this.indexStatus = null; this.indexError = true; }
   }
   renderDetails(root, path) {
     const file = this.app.vault.getAbstractFileByPath(path);
