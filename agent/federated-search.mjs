@@ -118,7 +118,25 @@ export async function searchSecondBrain(query, limit = 8, { learningRoot, reposi
     try { return await (source.type === 'spotlight' ? spotlightSearch(source, terms, count) : searchMemorySnapshot(terms, count)); }
     catch (error) { return { id: source.id, label: source.label, type: source.type, status: 'unavailable', reason: error.code || 'search_failed', results: [] }; }
   }));
-  try { resolved.push(await orionSnapshotSearch('research', terms, count)); }
+  try {
+    const snapshot = await orionSnapshotSearch('research', terms, count);
+    resolved.push(snapshot);
+    const research = resolved.find(source => source.id === 'research');
+    if (research && snapshot.results.length) {
+      // Spotlight may be unavailable or silently omit notes. Merge the dated
+      // index as an explicitly labeled fallback, without presenting its
+      // excerpts as a live-file search or as complete vault coverage.
+      const paths = new Set(research.results.map(result => result.path));
+      const additions = snapshot.results.filter(result => !paths.has(result.path)).slice(0, Math.max(0, count - research.results.length));
+      if (additions.length) {
+        research.spotlight_status = research.status;
+        research.status = 'partial';
+        research.coverage = 'spotlight_plus_dated_research_snapshot_not_complete';
+        research.snapshot_indexed_at = snapshot.indexed_at;
+        research.results.push(...additions.map(result => ({...result,evidence:'orion_snapshot_research_fallback',snapshot_indexed_at:snapshot.indexed_at})));
+      }
+    }
+  }
   catch (error) { resolved.push({ id: 'orion-research', label: 'Research vault · Orion snapshot', type: 'orion_fts_snapshot', status: 'unavailable', reason: error.code || error.message || 'search_failed', results: [] }); }
   try { resolved.push(await orionSnapshotSearch('chatgpt-archive', terms, count)); }
   catch (error) { resolved.push({ id: 'orion-chatgpt-archive', label: 'ChatGPT archive · Orion snapshot', type: 'orion_fts_snapshot', status: 'unavailable', reason: error.code || error.message || 'search_failed', results: [] }); }

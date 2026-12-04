@@ -97,8 +97,15 @@ test('loopback workbench serves live catalog and rejects hostile hosts and write
     if (learnings.candidates.length) assert.ok(Array.isArray((await (await fetch(base + '/api/learning-reviews?id=' + learnings.candidates[0].id)).json()).reviews));
     const recall = await (await fetch(base + '/api/search?q=second%20brain%20architecture')).json();
     assert.ok(recall.sources.some(source => source.id === 'research' && source.results.some(note => note.title === 'Second Brain Architecture')));
-    const architecture = recall.sources.find(source => source.id === 'research').results.find(note => note.title === 'Second Brain Architecture');
+    const research = recall.sources.find(source => source.id === 'research');
+    const architecture = research.results.find(note => note.title === 'Second Brain Architecture');
+    if (architecture.evidence === 'orion_snapshot_research_fallback') {
+      assert.equal(research.status, 'partial');
+      assert.equal(research.coverage, 'spotlight_plus_dated_research_snapshot_not_complete');
+      assert.equal(architecture.snapshot_indexed_at, research.snapshot_indexed_at);
+    }
     const note = await (await fetch(base + '/api/note?source_id=research&path=' + encodeURIComponent(architecture.path))).json();
+    assert.equal(note.evidence, 'live_file');
     assert.match(note.body, /Prior research/);
     const skills = await (await fetch(base + '/api/skills?q=app%20store%20ship')).json();
     assert.ok(skills.results.some(s => s.name === 'app-store-ship'));
