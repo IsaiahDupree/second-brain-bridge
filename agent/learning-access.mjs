@@ -108,7 +108,9 @@ export async function listSharedLearnings(options={},limit=50) {
     else {const count=await unsyncedReviewCount(x.id,box,o.vaultRoot);if(count)map.set(x.id,{...map.get(x.id),sync_pending:true,pending_reviews:count})}
   }
   const all=[...map.values()].sort((a,b)=>b.recorded_at.localeCompare(a.recorded_at));
-  return {candidates:all.slice(0,Math.max(1,Math.min(limit,1000))),vault_available:available,pending_count:all.filter(x=>x.sync_pending).length};
+  return {candidates:all.slice(0,Math.max(1,Math.min(limit,1000))),vault_available:available,pending_count:all.filter(x=>x.sync_pending).length,
+    pending_count_basis:available?'records_or_reviews_missing_from_vault':'outbox_records_requiring_vault_comparison',
+    pending_count_note:available?'Count reflects records or reviews not present in the available vault.':'The vault is offline: outbox records need comparison, and may already exist in the vault.'};
 }
 
 export async function searchSharedLearnings(query,options={},limit=10) {

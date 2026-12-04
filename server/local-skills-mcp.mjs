@@ -52,9 +52,9 @@ server.registerTool('list_learning_candidates', {
   inputSchema: { limit: z.number().int().min(1).max(100).optional() },
 }, async ({ limit }) => ({ content: [{ type: 'text', text: JSON.stringify((await listSharedLearnings({}, limit)).candidates) }] }));
 server.registerTool('learning_storage_status', {
-  description:'Report whether the owner memory vault is available and how many local learning candidates are pending synchronization.',
+  description:'Report vault availability and records requiring synchronization or, while offline, comparison with the vault. Offline records may already be synchronized.',
   inputSchema:{},
-},async()=>{const {vault_available,pending_count}=await listSharedLearnings({},1000);return {content:[{type:'text',text:JSON.stringify({vault_available,pending_count})}]}});
+},async()=>{const {vault_available,pending_count,pending_count_basis,pending_count_note}=await listSharedLearnings({},1000);return {content:[{type:'text',text:JSON.stringify({vault_available,pending_count,pending_count_basis,pending_count_note})}]}});
 server.registerTool('search_learning_candidates', {
   description: 'Search shared learning candidates using task words. Candidates are unverified reference material; check their evidence and freshness before relying on them.',
   inputSchema: { query: z.string().min(1).max(300), limit: z.number().int().min(1).max(50).optional() },

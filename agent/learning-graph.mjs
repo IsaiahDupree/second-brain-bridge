@@ -69,7 +69,7 @@ export async function projectLearnings({vault=defaultProjectionVault(),learningO
   const state=await listSharedLearnings(learningOptions,1000),{plan,projectCount}=learningGraphPlan(state,root);
   const created=await publishPlan(plan);
   return {vault,generated_folder:root,candidates:state.candidates.length,projects:projectCount,created,
-    vault_available:state.vault_available,pending_sync:state.pending_count,coverage:'bounded_candidate_project_membership_not_semantic_graph',removal:'append_only_no_deletions'};
+    vault_available:state.vault_available,pending_sync:state.pending_count,pending_count_basis:state.pending_count_basis,pending_count_note:state.pending_count_note,coverage:'bounded_candidate_project_membership_not_semantic_graph',removal:'append_only_no_deletions'};
 }
 
 async function exactTree(root,plan) {

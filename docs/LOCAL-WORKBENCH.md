@@ -2022,3 +2022,16 @@ not an export receipt: no completed export, archive download or ingestion is
 claimed. A later attempt must inspect the current screen and use a fresh code
 if this one expired. Anthropic says exports omit original uploaded files and
 may link to artifacts rather than include their contents.
+
+### Offline learning-count interpretation (2026-12-04)
+
+The removable memory vault was unavailable again. The retained private outbox
+contained 227 candidates at the time of the check, but it also retains copies
+after successful synchronization. Therefore this is a count awaiting comparison
+against the vault, not proof that 227 candidates are missing from it. The local
+status, federated search and graph-status responses now include the count's
+basis and explanation; the workbench uses the same distinction. A real
+temporary-vault test synchronized a candidate, disconnected the vault and
+reconnected it, confirming that the offline count can include an already copied
+record. The watcher continues to reconcile records when the drive returns;
+the count and availability can change.

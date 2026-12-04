@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtemp,mkdir,rm,symlink,writeFile } from 'node:fs/promises';
+import { mkdtemp,mkdir,rename,rm,symlink,writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { getLearning,recordLearning } from './learning-store.mjs';
@@ -30,6 +30,15 @@ test('offline learning and review synchronize to the returning vault without ove
     assert.equal((await listSharedLearnings(options)).candidates.length,1);
     assert.equal((await listSharedLearnings(options)).pending_count,0);
     assert.equal((await syncLearningOutbox(options)).already_present,1);
+    await rename(target,`${target}-offline`);
+    const offlineAgain=await listSharedLearnings(options);
+    assert.equal(offlineAgain.pending_count,1);
+    assert.equal(offlineAgain.pending_count_basis,'outbox_records_requiring_vault_comparison');
+    assert.match(offlineAgain.pending_count_note,/may already exist/);
+    await rename(`${target}-offline`,target);
+    const returned=await listSharedLearnings(options);
+    assert.equal(returned.pending_count,0);
+    assert.equal(returned.pending_count_basis,'records_or_reviews_missing_from_vault');
   } finally {await rm(dir,{recursive:true,force:true})}
 });
 
