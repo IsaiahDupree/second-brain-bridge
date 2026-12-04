@@ -17,6 +17,11 @@ test('observations retain dates and do not infer other agent access',async()=>{
     await recordAgentObservation('claude_code_local_mcp_learning_20261129',{root});
     const updated=await agentObservations({root});
     assert.equal(updated[2].state,'observed');assert.match(updated[2].detail,/November 29/);assert.equal(updated[3].state,'unverified');
+    await recordAgentObservation('chatgpt_connector_internal_error_20261204',{root});
+    await recordAgentObservation('claude_code_local_mcp_recall_20261204',{root});
+    const current=await agentObservations({root});
+    assert.equal(current[1].state,'error');assert.match(current[1].detail,/cause.*unverified/);
+    assert.equal(current[2].state,'observed');assert.match(current[2].detail,/freshness was wrong/);
     await assert.rejects(recordAgentObservation('arbitrary_success',{root}));
     await chmod(root,0o755);await assert.rejects(agentObservations({root}));
   }finally{await rm(parent,{recursive:true,force:true})}

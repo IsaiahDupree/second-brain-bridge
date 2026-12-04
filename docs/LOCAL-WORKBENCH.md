@@ -1998,3 +1998,27 @@ projection's file-note count. The actual Obsidian button was clicked through
 JetKVM and displayed 91,271 records and 43/43 available batches. The user must
 click again for a later check; these filtered records can include dependencies
 and are not unique graph nodes. The UI does not establish hosted-agent access.
+
+### Cross-agent status and Claude export (2026-12-04)
+
+The workbench now distinguishes the installed ChatGPT connector's observed
+MCP internal error from its older offline report. It also records that a
+Claude Code session searched and read the Orion memory snapshot, including its
+incorrect description of that snapshot as live. The status panel's timestamps
+are labeled **Recorded**: these retrospective records were written after the
+dated checks and are not new provider health checks. Claude desktop/hosted
+retrieval and write-back remain unverified. Local observation and workbench
+tests passed, and the restarted loopback service returned the updated states.
+Read-only Vercel project administration returned HTTP 403; that alone does not
+establish the connector failure's cause. No hosted relay or poller was started.
+
+Safari's signed-in Claude account matched the owner's email and organization.
+The account's Privacy export screen showed all conversations, users and
+projects selected. The service sent an eight-digit confirmation email to the
+matching Gmail account; the existing JetKVM verification executor supports
+only its configured six-digit or Skool routes, so it did not enter the code.
+The user was asked to complete the visible challenge. A requested email code is
+not an export receipt: no completed export, archive download or ingestion is
+claimed. A later attempt must inspect the current screen and use a fresh code
+if this one expired. Anthropic says exports omit original uploaded files and
+may link to artifacts rather than include their contents.
