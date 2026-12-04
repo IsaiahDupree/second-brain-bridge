@@ -139,6 +139,11 @@ test('loopback workbench serves live catalog and rejects hostile hosts and write
     assert.match(note.body, /Prior research/);
     const skills = await (await fetch(base + '/api/skills?q=app%20store%20ship')).json();
     assert.ok(skills.results.some(s => s.name === 'app-store-ship'));
+    const selected=skills.results.find(s=>s.name==='app-store-ship');
+    const skillPage=await (await fetch(base+'/api/skill?path='+encodeURIComponent(selected.path))).json();
+    assert.match(skillPage.body,/app.store/i); assert.equal(skillPage.evidence,'current_local_skill_file');
+    assert.equal((await fetch(base+'/api/skill?path='+encodeURIComponent('/etc/hosts'))).status,500);
+    assert.equal((await fetch(base+'/api/skill?path=x&offset=-1')).status,400);
     const hostileHost = await new Promise((resolve, reject) => {
       const req = request(base + '/api/status', { headers: { Host: 'attacker.example' } }, response => { response.resume(); resolve(response.statusCode); });
       req.on('error', reject); req.end();
