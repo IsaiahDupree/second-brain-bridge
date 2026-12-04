@@ -171,6 +171,9 @@ test('workbench records and reviews candidates with a same-origin session token'
     assert.equal(created.status, 'candidate');
     assert.equal((await (await send('/api/learnings', candidate)).json()).duplicate, true);
     assert.equal((await (await fetch(base + '/api/learnings')).json()).candidates.length, 1);
+    const learning=await (await fetch(base+'/api/learning?id='+created.id)).json();
+    assert.equal(learning.context,'Isolated test');assert.equal(learning.status,'candidate');
+    assert.equal((await fetch(base+'/api/learning?id=../bad')).status,400);
     const review = { candidate_id: created.id, disposition: 'supported', reviewer: 'Fixture reviewer', rationale: 'Checked file', evidence: [evidence] };
     assert.equal((await send('/api/learning-reviews', { ...review, evidence: ['/outside'] })).status, 400);
     assert.equal((await send('/api/learning-reviews', review)).status, 200);
