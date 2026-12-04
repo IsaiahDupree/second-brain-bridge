@@ -1733,6 +1733,17 @@ recursive ACL check, source-stability checks, and matching remote relative
 paths and file sizes passed, with zero skipped entries. The private transfer
 receipt is `claude-mac-with-archives-20261204-refresh.json` under the bridge
 application-support directory. The transfer did not independently compare
-source and destination content hashes. This staged copy has **not** been
-indexed or registered; the live search still uses the previous 110-session
-snapshot. These are local Claude Code sessions, not hosted Claude.ai history.
+source and destination content hashes. These are local Claude Code sessions,
+not hosted Claude.ai history.
+
+Isolated Orion job `wrk_896c24b76e9b4e4db721906a90ad0b9f` subsequently
+indexed all 113 files into 113 parts containing 6,573 recorded user/assistant
+messages, with zero skipped sessions or linked paths. The worker verified the
+staged inventory, ACLs and artifact hashes; the normalizer checks staged file
+content stability across its passes. Registration verified SQLite integrity,
+source metadata, the artifact hash, and that every prior indexed part was
+still present before replacing the current manifest. A real disposable
+registration ran first. The workbench found and read a newly added session,
+and the current shared MCP reader opened all three newly added sessions.
+This remains a dated source snapshot and does not establish current or
+complete Claude Code or hosted Claude.ai coverage.
