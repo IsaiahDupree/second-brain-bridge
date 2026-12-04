@@ -1801,3 +1801,22 @@ The current search reports 85,623 records across 35 available batches; 22
 are recovered partial shards, folder indices 131–169 are not in the full
 registered stages, and secret and path filters remain heuristic. The compact
 Obsidian repository overview and folder browser predate these newer batches.
+
+### Orion repository batch 131 — 2026-12-04
+
+The checked inventory, private parent and pinned stager matched the previous
+registrations. Stage job `job_bf66719232414fd7b6a12b78bccf2fc3` selected 75
+eligible files from folder indices 131–135; they came from three of the five
+selected folders. The staged output passed the private ACL check and verifier
+job `job_2988aa074453490295c07e2351f77628` matched all 75 files to their
+then-current source bytes. Preparation job
+`job_8bc037e1605e4386b1703f0cbe4fe609` checked the manifest and ACLs before
+index job `job_4fdfae1b2dd5493e9fdb00ddddb65825`. Registration checked the
+job receipts, pins, ACLs and a separate query; shared search found and read a
+batch-131 result. The two selected folders with no eligible staged files must
+not be described as indexed.
+
+Search now reports 85,698 records across 36 available batches, including 22
+recovered partial shards. Folder indices 136–169 and excluded files remain
+outside the full registered stages. The Obsidian repository graph and folder
+browser predate these two newly registered batches.
