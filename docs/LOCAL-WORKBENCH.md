@@ -1820,3 +1820,27 @@ Search now reports 85,698 records across 36 available batches, including 22
 recovered partial shards. Folder indices 136–169 and excluded files remain
 outside the full registered stages. The Obsidian repository graph and folder
 browser predate these two newly registered batches.
+
+### Resumable Orion repository batches — 2026-12-04
+
+`scripts/run_repository_batches.py` performs a finite, sequential range of
+five-project stages, recording each job identity before submission in a
+private checkpoint. It rechecks the project inventory and tool pins, requires
+independent source-byte verification and private ACL checks, validates each
+job receipt, registers the index, and opens an exact indexed source through
+the normal Orion repository reader. If submission or status is uncertain, it
+stops with the job identity retained rather than submitting another job.
+`--resume` reuses recorded jobs; a private local lock prevents two instances
+of this runner from executing concurrently. It does not control unrelated
+Orion work or prove recovery from every interruption point.
+
+The first live run staged batch 136 with
+`job_dd598904e4814e1b84ac7717c096d166`, verified it with
+`job_cc6f8e368a19499f97484da887f23de4`, prepared it with
+`job_c3655f011a5e48a2896525031b8e2d34`, and indexed it with
+`job_dfece438e0dd43079d8a374c3ed3252b`. It registered 611 files and read an
+indexed source. Resuming that completed checkpoint verified its existing
+registration without submitting a duplicate. Live shared search reported
+86,309 records across 37 available batches, including 22 partial recovered
+shards. This is still filtered, dated and incomplete coverage; the Obsidian
+repository graph and browser predate the additional batches.
