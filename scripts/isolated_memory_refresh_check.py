@@ -31,8 +31,11 @@ def main():
     task=uuid.uuid4().hex;base=Path(tempfile.mkdtemp(prefix='orion-memory-fixture-')).resolve()
     source=base/'vault';source.mkdir(mode=0o700);(source/'note.md').write_text('# Evidence\n\nbounded Orion memory fixture\n');(source/'credentials.md').write_text('excluded filename')
     token=base/'token';token.write_text(secrets.token_hex(32),encoding='ascii');token.chmod(0o600)
+    query_bundle=base/'typed-query.pyz'
+    subprocess.run([sys.executable,str(here.parent/'orion/prepare_typed_memory_query.py'),'--output',str(query_bundle)],capture_output=True,text=True,timeout=10,check=True)
+    query_sha=hashlib.sha256(query_bundle.read_bytes()).hexdigest()
     remote='C:/Users/Isaia/AppData/Local/SecondBrainOrion/private/knowledge-stage-v4/memory-typed-prep-20261204-a'
-    remote_token=f'{remote}/fixture-token-{task}';remote_runner=f'{remote}/acceptance-{task}.py'
+    remote_token=f'{remote}/fixture-token-{task}';remote_runner=f'{remote}/acceptance-{task}.py';remote_query=f'{remote}/typed-query-{task}.pyz'
     with socket.socket() as probe:probe.bind(('127.0.0.1',0));local_port=probe.getsockname()[1]
     remote_port=18562
     server=tunnel=None;remote_started=False;remote_terminal=False
@@ -46,7 +49,7 @@ def main():
                 if error.code==403:break
             except OSError:time.sleep(.1)
         else:raise RuntimeError('fixture source server unavailable')
-        batch=f'put "{token}" "/{remote_token}"\nput "{runner}" "/{remote_runner}"\n'
+        batch=f'put "{token}" "/{remote_token}"\nput "{runner}" "/{remote_runner}"\nput "{query_bundle}" "/{remote_query}"\n'
         uploaded=subprocess.run(['sftp','-o','BatchMode=yes','-b','-','orion'],input=batch,text=True,capture_output=True,timeout=40)
         if uploaded.returncode:raise RuntimeError('fixture upload failed')
         tunnel=subprocess.Popen(['ssh','-N','-T','-o','BatchMode=yes','-o','ExitOnForwardFailure=yes','-o','ServerAliveInterval=15','-R',f'127.0.0.1:{remote_port}:127.0.0.1:{local_port}','orion'],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
@@ -58,13 +61,14 @@ $root='C:/orion/releases/orion-control-plane-everreach-native-20261127'
 $base='{remote}'
 $runner='{remote_runner}'
 $token='{remote_token}'
+$query='{remote_query}'
 $checker=Join-Path $root 'workers/check_private_acl.ps1'
-foreach($item in @($runner,$token)){{$a=& $checker -Path $item | ConvertFrom-Json;if($a.private_allowlist_pass -ne $true){{throw 'fixture ACL rejected'}}}}
+foreach($item in @($runner,$token,$query)){{$a=& $checker -Path $item | ConvertFrom-Json;if($a.private_allowlist_pass -ne $true){{throw 'fixture ACL rejected'}}}}
 if((Get-FileHash $runner -Algorithm SHA256).Hash.ToLower() -ne '{digest}'){{throw 'runner hash mismatch'}}
 $credential=(Get-Content $token -Raw).Trim()
 $request=Invoke-RestMethod -Uri 'http://127.0.0.1:{remote_port}/list?path=&offset=0&limit=2' -Headers @{{Authorization=('Bearer '+$credential)}}
 if($request.total -ne 2){{throw 'fixture transfer check failed'}}
-& 'C:/Users/Isaia/AppData/Local/Programs/Python/Python311/python.exe' $runner (Join-Path $base 'extension') (Join-Path $base 'memory-refresh.pyz') $token {remote_port}
+& 'C:/Users/Isaia/AppData/Local/Programs/Python/Python311/python.exe' $runner (Join-Path $base 'extension') (Join-Path $base 'memory-refresh.pyz') $token {remote_port} $query '{query_sha}'
 exit $LASTEXITCODE'''
         remote_started=True
         result=ps(program,timeout=300);remote_terminal=result.returncode!=255
@@ -78,7 +82,7 @@ exit $LASTEXITCODE'''
         if not remote_started or remote_terminal:
             if tunnel and tunnel.poll() is None:tunnel.terminate();tunnel.wait(timeout=10)
             if server and server.poll() is None:server.terminate();server.wait(timeout=10)
-            cleanup=ps(f"$ErrorActionPreference='Stop';Remove-Item -LiteralPath '{remote_token}','{remote_runner}' -ErrorAction SilentlyContinue",timeout=20)
+            cleanup=ps(f"$ErrorActionPreference='Stop';Remove-Item -LiteralPath '{remote_token}','{remote_runner}','{remote_query}' -ErrorAction SilentlyContinue",timeout=20)
             if cleanup.returncode:print('Remote fixture cleanup requires inspection.',file=sys.stderr)
             shutil.rmtree(base)
         else:

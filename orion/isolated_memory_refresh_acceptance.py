@@ -22,8 +22,10 @@ def sha(path):return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
 def main():
-    if sys.platform!='win32' or len(sys.argv)!=5:raise ValueError('expected extension, bundle, fixture token and transfer port on Orion Windows')
+    if sys.platform!='win32' or len(sys.argv)!=7:raise ValueError('expected extension, bundle, fixture token, port, query bundle and pin on Orion Windows')
     extension,bundle,source_token=(Path(x).resolve(strict=True) for x in sys.argv[1:4]);port=int(sys.argv[4])
+    query_bundle=Path(sys.argv[5]).resolve(strict=True);query_sha=sys.argv[6]
+    if len(query_sha)!=64 or any(c not in '0123456789abcdef' for c in query_sha) or sha(query_bundle)!=query_sha:raise ValueError('query bundle pin mismatch')
     if not 1024<=port<=65535:raise ValueError('invalid fixture port')
     old=Path('C:/orion/releases/orion-control-plane-everreach-native-20261127').resolve(strict=True)
     private_parent=Path('C:/Users/Isaia/AppData/Local/SecondBrainOrion/private/knowledge-stage-v4').resolve(strict=True)
@@ -40,7 +42,7 @@ def main():
         if recurse:args.append('-Recurse')
         result=subprocess.run(args,capture_output=True,text=True,timeout=180,check=True)
         if json.loads(result.stdout).get('private_allowlist_pass') is not True:raise RuntimeError('private ACL rejected')
-    for path in (private_parent,extension,bundle,source_token):acl(path,recurse=path==extension)
+    for path in (private_parent,extension,bundle,source_token,query_bundle):acl(path,recurse=path==extension)
     with tempfile.TemporaryDirectory(prefix='memory-refresh-acceptance-',dir=private_parent) as temp:
         base=Path(temp).resolve();acl(base);root=base/'runtime';root.mkdir()
         for name in ('control-api','workers','shared','modeling','host-agent'):
@@ -88,9 +90,17 @@ def main():
                     rows=db.execute('SELECT text FROM notes').fetchall()
                     if len(rows)!=1 or 'bounded Orion memory fixture' not in rows[0][0]:raise ValueError('fixture text missing')
                 finally:db.close()
+                # Exercise the packaged reader against this typed job's real index.
+                # The fixture root is isolated; production CLI uses its fixed root.
+                sys.path.insert(0,str(query_bundle))
+                from query_typed_memory import query_job
+                found=query_job(private,{'job_id':jid,'action':'search','sha256':receipt['index_sha256'],'terms':['bounded'],'limit':2})
+                if len(found['results'])!=1 or found['job_id']!=jid:raise ValueError('typed query result mismatch')
+                page=query_job(private,{'job_id':jid,'action':'read','sha256':receipt['index_sha256'],'id':found['results'][0]['id'],'offset':0,'limit':1000})
+                if 'bounded Orion memory fixture' not in page['body']:raise ValueError('typed query page mismatch')
                 acl(private/jid,True)
                 print(json.dumps({'isolated':True,'job_type':'knowledge.memory_refresh','status':status['status'],'notes':receipt['note_count'],
-                                  'sensitive_name_skipped':1,'source_text_verified':True,'private_acl_verified':True,'production_deployed':False}),flush=True)
+                                  'sensitive_name_skipped':1,'source_text_verified':True,'typed_search_and_read_verified':True,'private_acl_verified':True,'production_deployed':False}),flush=True)
             finally:
                 process.terminate()
                 try:process.wait(timeout=10)
