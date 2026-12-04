@@ -9,6 +9,7 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import re
 import secrets
 import shutil
 import socket
@@ -27,6 +28,8 @@ def ps(program,timeout=30):
 
 
 def main():
+    if len(sys.argv)>2 or (len(sys.argv)==2 and sys.argv[1]!='--client-handoff'):raise ValueError('unexpected argument')
+    handoff=len(sys.argv)==2
     here=Path(__file__).resolve().parent;runner=here.parent/'orion/isolated_memory_refresh_acceptance.py'
     task=uuid.uuid4().hex;base=Path(tempfile.mkdtemp(prefix='orion-memory-fixture-')).resolve()
     source=base/'vault';source.mkdir(mode=0o700);(source/'note.md').write_text('# Evidence\n\nbounded Orion memory fixture\n');(source/'credentials.md').write_text('excluded filename')
@@ -38,7 +41,7 @@ def main():
     remote_token=f'{remote}/fixture-token-{task}';remote_runner=f'{remote}/acceptance-{task}.py';remote_query=f'{remote}/typed-query-{task}.pyz'
     with socket.socket() as probe:probe.bind(('127.0.0.1',0));local_port=probe.getsockname()[1]
     remote_port=18562
-    server=tunnel=None;remote_started=False;remote_terminal=False
+    server=tunnel=None;remote_started=False;remote_terminal=False;mirror=None
     try:
         server=subprocess.Popen([sys.executable,str(here/'serve_vault_transfer.py'),'--root',str(source),'--token-file',str(token),'--port',str(local_port)],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
         for _ in range(30):
@@ -68,18 +71,41 @@ if((Get-FileHash $runner -Algorithm SHA256).Hash.ToLower() -ne '{digest}'){{thro
 $credential=(Get-Content $token -Raw).Trim()
 $request=Invoke-RestMethod -Uri 'http://127.0.0.1:{remote_port}/list?path=&offset=0&limit=2' -Headers @{{Authorization=('Bearer '+$credential)}}
 if($request.total -ne 2){{throw 'fixture transfer check failed'}}
-& 'C:/Users/Isaia/AppData/Local/Programs/Python/Python311/python.exe' $runner (Join-Path $base 'extension') (Join-Path $base 'memory-refresh.pyz') $token {remote_port} $query '{query_sha}'
+& 'C:/Users/Isaia/AppData/Local/Programs/Python/Python311/python.exe' $runner (Join-Path $base 'extension') (Join-Path $base 'memory-refresh.pyz') $token {remote_port} $query '{query_sha}' {'--client-handoff' if handoff else ''}
 exit $LASTEXITCODE'''
         remote_started=True
         result=ps(program,timeout=300);remote_terminal=result.returncode!=255
         if result.returncode:raise RuntimeError('isolated Orion acceptance failed: '+result.stderr[-1800:])
         lines=[line for line in result.stdout.splitlines() if line.strip().startswith('{')]
-        receipt=json.loads(lines[-1]);print(json.dumps(receipt),flush=True)
+        receipt=json.loads(lines[-1]);mirror=receipt.get('handoff_fixture')
         if receipt.get('status')!='succeeded' or receipt.get('production_deployed') is not False:raise ValueError('invalid acceptance receipt')
+        if handoff:
+            if not isinstance(mirror,dict) or not re.fullmatch(r'wrk_[a-f0-9]{32}',mirror.get('job_id','')) or not re.fullmatch(r'[a-f0-9]{64}',mirror.get('sha256','')):raise ValueError('invalid handoff fixture')
+            home=base/'isolated-home';registration=home/'Library/Application Support/SecondBrainBridge/orion-snapshots';registration.mkdir(parents=True,mode=0o700)
+            for p in (home,home/'Library',home/'Library/Application Support',registration.parent,registration):p.chmod(0o700)
+            record={'format':'typed-memory-refresh-v1','source_id':'memory-vault-live','note_count':1,'coverage':'selected_text_notes_not_atomic_full_vault',**mirror}
+            path=registration/'memory-vault-live-typed-remote.json';path.write_text(json.dumps(record));path.chmod(0o600)
+            source="""import {searchOrionMemory,readOrionMemory} from './agent/orion-memory-search.mjs';
+const found=await searchOrionMemory(['bounded'],2);if(found.results.length!==1)throw Error('fixture not found');
+const page=await readOrionMemory(found.results[0].note_id,{limit:1000});if(!page.body.includes('bounded Orion memory fixture'))throw Error('fixture body missing');
+console.log(JSON.stringify({typed_client_search:true,typed_client_read:true}));"""
+            env=os.environ.copy();env['HOME']=str(home)
+            verified=subprocess.run(['node','--input-type=module','-e',source],cwd=here.parent,env=env,capture_output=True,text=True,timeout=75,check=True)
+            receipt['client_handoff']=json.loads(verified.stdout)
+            record['job_id']='../../invalid';path.write_text(json.dumps(record));path.chmod(0o600)
+            rejected=subprocess.run(['node','--input-type=module','-e',source],cwd=here.parent,env=env,capture_output=True,text=True,timeout=10)
+            if rejected.returncode==0 or 'Invalid typed memory registration' not in rejected.stderr:raise ValueError('invalid typed registration was not rejected')
+            receipt['client_handoff']['invalid_registration_rejected']=True
+            del receipt['handoff_fixture']
+        print(json.dumps(receipt),flush=True)
     finally:
         # An SSH transport failure may leave a remote job alive. Preserve its
         # source, token and tunnel for reconciliation instead of interrupting it.
         if not remote_started or remote_terminal:
+            if mirror and re.fullmatch(r'wrk_[a-f0-9]{32}',mirror.get('job_id','')) and re.fullmatch(r'[a-f0-9]{64}',mirror.get('sha256','')):
+                target='C:/Users/Isaia/AppData/Local/SecondBrainOrion/private/jobs/'+mirror['job_id'];digest=mirror['sha256']
+                remove=ps(f"$ErrorActionPreference='Stop';$p='{target}';$o=Join-Path $p 'out';$f=Join-Path $o 'knowledge.sqlite';foreach($x in @($p,$o,$f)){{if((Get-Item -LiteralPath $x -Force).Attributes -band [IO.FileAttributes]::ReparsePoint){{throw 'fixture link'}}}};if((Get-ChildItem -LiteralPath $p -Force).Count -ne 1 -or (Get-ChildItem -LiteralPath $o -Force).Count -ne 1 -or (Get-FileHash $f -Algorithm SHA256).Hash.ToLower() -ne '{digest}'){{throw 'fixture changed'}};Remove-Item -LiteralPath $p -Recurse -Force",timeout=20)
+                if remove.returncode:print('Orion handoff fixture cleanup requires inspection.',file=sys.stderr)
             if tunnel and tunnel.poll() is None:tunnel.terminate();tunnel.wait(timeout=10)
             if server and server.poll() is None:server.terminate();server.wait(timeout=10)
             cleanup=ps(f"$ErrorActionPreference='Stop';Remove-Item -LiteralPath '{remote_token}','{remote_runner}','{remote_query}' -ErrorAction SilentlyContinue",timeout=20)

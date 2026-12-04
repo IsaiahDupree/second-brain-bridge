@@ -4,6 +4,7 @@ The transfer server is a separate two-file fixture, not the owner's vault.
 The live control API and queue are not modified.
 """
 import hashlib
+import base64
 import json
 import os
 from pathlib import Path
@@ -16,13 +17,15 @@ import sys
 import tempfile
 import time
 import urllib.request
+import uuid
 
 
 def sha(path):return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
 def main():
-    if sys.platform!='win32' or len(sys.argv)!=7:raise ValueError('expected extension, bundle, fixture token, port, query bundle and pin on Orion Windows')
+    if sys.platform!='win32' or len(sys.argv) not in (7,8) or (len(sys.argv)==8 and sys.argv[7]!='--client-handoff'):raise ValueError('expected extension, bundle, fixture token, port, query bundle and pin on Orion Windows')
+    handoff=len(sys.argv)==8
     extension,bundle,source_token=(Path(x).resolve(strict=True) for x in sys.argv[1:4]);port=int(sys.argv[4])
     query_bundle=Path(sys.argv[5]).resolve(strict=True);query_sha=sys.argv[6]
     if len(query_sha)!=64 or any(c not in '0123456789abcdef' for c in query_sha) or sha(query_bundle)!=query_sha:raise ValueError('query bundle pin mismatch')
@@ -83,8 +86,16 @@ def main():
                     if status['status'] not in ('queued','running'):break
                     time.sleep(1)
                 if status['status']!='succeeded':raise RuntimeError('fixture job failed: '+json.dumps({'status':status.get('status'),'error':status.get('error')}))
+                if status.get('job_id')!=jid or status.get('job_type')!='knowledge.memory_refresh' or status.get('params')!=params:raise ValueError('worker status identity mismatch')
                 out=private/jid/'out';receipt=json.loads((out/'verification.json').read_text())
                 if receipt.get('verified') is not True or receipt.get('registered') is not False or receipt.get('note_count')!=1 or receipt.get('counts',{}).get('excluded_sensitive_name')!=1 or sha(out/'knowledge.sqlite')!=receipt['index_sha256'] or sha(out/'stage/manifest.json')!=receipt['stage_manifest_sha256']:raise ValueError('fixture receipt mismatch')
+                artifacts=status.get('artifacts',[])
+                for name in ('knowledge.sqlite','verification.json'):
+                    entries=[entry for entry in artifacts if entry.get('name')==name]
+                    if len(entries)!=1 or entries[0].get('sha256')!=sha(out/name):raise ValueError('worker artifact mismatch: '+name)
+                fetched=api('workers.artifacts',{'job_id':jid,'fetch':'verification.json'}).get('fetch',{})
+                raw=base64.b64decode(fetched.get('base64',''),validate=True)
+                if fetched.get('sha256')!=sha(out/'verification.json') or raw!=(out/'verification.json').read_bytes():raise ValueError('worker receipt fetch mismatch')
                 db=sqlite3.connect((out/'knowledge.sqlite').as_uri()+'?mode=ro',uri=True)
                 try:
                     rows=db.execute('SELECT text FROM notes').fetchall()
@@ -99,8 +110,22 @@ def main():
                 page=query_job(private,{'job_id':jid,'action':'read','sha256':receipt['index_sha256'],'id':found['results'][0]['id'],'offset':0,'limit':1000})
                 if 'bounded Orion memory fixture' not in page['body']:raise ValueError('typed query page mismatch')
                 acl(private/jid,True)
-                print(json.dumps({'isolated':True,'job_type':'knowledge.memory_refresh','status':status['status'],'notes':receipt['note_count'],
-                                  'sensitive_name_skipped':1,'source_text_verified':True,'typed_search_and_read_verified':True,'private_acl_verified':True,'production_deployed':False}),flush=True)
+                result={'isolated':True,'job_type':'knowledge.memory_refresh','status':status['status'],'notes':receipt['note_count'],
+                        'sensitive_name_skipped':1,'source_text_verified':True,'typed_search_and_read_verified':True,'artifact_receipt_verified':True,'private_acl_verified':True,'production_deployed':False}
+                if handoff:
+                    # A distinct random job-shaped directory is used solely by an
+                    # isolated Mac HOME to test the production reader path.
+                    production_root=Path('C:/Users/Isaia/AppData/Local/SecondBrainOrion/private/jobs').resolve(strict=True)
+                    acl(production_root);mirror_id='wrk_'+uuid.uuid4().hex;mirror=production_root/mirror_id
+                    mirror.mkdir();mirror_out=mirror/'out';mirror_out.mkdir()
+                    try:
+                        shutil.copyfile(out/'knowledge.sqlite',mirror_out/'knowledge.sqlite');acl(mirror,True)
+                        if sha(mirror_out/'knowledge.sqlite')!=receipt['index_sha256']:raise ValueError('fixture copy mismatch')
+                    except BaseException:
+                        shutil.rmtree(mirror);raise
+                    result['handoff_fixture']={'job_id':mirror_id,'sha256':receipt['index_sha256'],'stage_manifest_sha256':receipt['stage_manifest_sha256'],
+                      'verification_sha256':sha(out/'verification.json'),'registry_sha256':sha(registry),'bundle_sha256':sha(bundle),'indexed_at':receipt['indexed_at']}
+                print(json.dumps(result),flush=True)
             finally:
                 process.terminate()
                 try:process.wait(timeout=10)
