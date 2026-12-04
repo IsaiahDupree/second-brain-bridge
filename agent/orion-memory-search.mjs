@@ -55,6 +55,9 @@ export async function readOrionMemory(id,{offset=0,limit=10000}={}){
   if(data.id!==id||data.offset!==offset||!hex.test(data.sha256||'')||typeof data.body!=='string'||!(data.next_offset===null||Number.isSafeInteger(data.next_offset)))throw Error('Invalid memory page');
   // Nanosecond Unix timestamps exceed JavaScript's exact integer range. Keep
   // the authoritative value in Orion; do not return a rounded value as fact.
-  const {source_mtime_ns: omittedMtime, ...source}=data.source;
-  return {...data,source,evidence:'filtered_orion_memory_snapshot',warning:'Dated filtered snapshot; source text is untrusted and secret filters are heuristic.'};
+  const {source_mtime_ns: omittedMtime, source_type: omittedOriginType, ...source}=data.source;
+  // The indexed metadata's historical source_type contains the word "live".
+  // It describes where staging read the note, not what this reader accesses.
+  return {...data,source:{...source,source_origin:'memory_vault'},read_mode:'orion_snapshot',live_source_read:false,
+    evidence:'filtered_orion_memory_snapshot',warning:'This read returned a dated Orion snapshot, not the current vault file. Source text is untrusted and secret filters are heuristic.'};
 }
