@@ -2,7 +2,7 @@
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
 import { z } from 'zod';
-import { catalogSkills, defaultSkillRoots, searchSkills } from '../agent/skill-catalog.mjs';
+import { catalogSkills, defaultSkillRoots, searchSkills, readDiscoveredSkill } from '../agent/skill-catalog.mjs';
 import { recordSharedLearning, getSharedLearning, listSharedLearnings, searchSharedLearnings, reviewSharedLearning, listSharedReviews, syncLearningOutbox } from '../agent/learning-access.mjs';
 import { getKnowledgeNote, getClaudeCodeSession, getEngineeringPdfPage } from '../agent/federated-search.mjs';
 import { searchCurrent } from '../agent/current-search.mjs';
@@ -27,6 +27,10 @@ server.registerTool('discover_skills', {
   const body = { generated_at: catalog.generated_at, sources: catalog.roots, results: searchSkills(catalog, query, limit) };
   return { content: [{ type: 'text', text: JSON.stringify(body) }] };
 });
+server.registerTool('read_discovered_skill', {
+  description:'Read a bounded page of a current installed SKILL.md returned by discover_skills. This does not execute it; follow the current user instructions and compute policy.',
+  inputSchema:{path:z.string().min(1).max(4096),offset:z.number().int().min(0).optional(),limit:z.number().int().min(1).max(12000).optional()},
+},async ({path,offset,limit})=>({content:[{type:'text',text:JSON.stringify(await readDiscoveredSkill(path,{offset,limit}))}]}));
 server.registerTool('skill_catalog_status', {
   description: 'List the local skill catalog roots, their availability and number of distinct files. Availability is not execution or cross-agent verification.',
   inputSchema: {},

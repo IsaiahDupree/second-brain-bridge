@@ -15,6 +15,10 @@ test('local MCP discovers real installed skill metadata over stdio', async () =>
     assert.notEqual(result.isError, true);
     const data = JSON.parse(result.content[0].text);
     assert.ok(data.results.some(item => item.name === 'app-store-ship'));
+    const skill=data.results.find(item=>item.name==='app-store-ship');
+    const skillBody=await client.callTool({name:'read_discovered_skill',arguments:{path:skill.path,limit:1000}});
+    assert.notEqual(skillBody.isError,true);
+    assert.match(JSON.parse(skillBody.content[0].text).body,/app.store/i);
     assert.ok(data.sources.some(source => source.available));
     const cached = await client.callTool({ name: 'discover_skills', arguments: { query: 'windsor instagram organic performance', limit: 20 } });
     assert.ok(JSON.parse(cached.content[0].text).results.some(item => item.availability === 'cached_plugin_unverified'));

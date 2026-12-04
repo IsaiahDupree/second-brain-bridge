@@ -4,7 +4,7 @@ import { mkdtemp, mkdir, writeFile, symlink, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { request } from 'node:http';
-import { catalogSkills, searchSkills } from './skill-catalog.mjs';
+import { catalogSkills, searchSkills, readDiscoveredSkill } from './skill-catalog.mjs';
 import { createWorkbench, vaultStatus } from './workbench.mjs';
 import { getKnowledgeNote, searchSecondBrain } from './federated-search.mjs';
 import { searchCurrent } from './current-search.mjs';
@@ -39,6 +39,26 @@ test('unavailable vault is explicit and does not create an index', async () => {
   const missing = join(tmpdir(), `missing-vault-${process.pid}-${Date.now()}`);
   const result = await vaultStatus({ id: 'missing', path: missing });
   assert.equal(result.available, false); assert.equal(result.index, null);
+});
+
+test('discovered skills can be read in bounded pages but paths outside roots are rejected', async () => {
+  const dir=await mkdtemp(join(tmpdir(),'brain-skill-read-'));
+  try {
+    const root=join(dir,'skills'),skill=join(root,'release'); await mkdir(root); await mkdir(skill);
+    const path=join(skill,'SKILL.md'),body='---\nname: test-release\ndescription: Ship a release safely.\n---\n# Action 🚀\n';
+    await writeFile(path,body);
+    const first=await readDiscoveredSkill(path,{roots:[root],limit:9});
+    assert.equal(first.body,Array.from(body).slice(0,9).join(''));
+    assert.equal(first.next_offset,9);
+    const rest=await readDiscoveredSkill(path,{roots:[root],offset:first.next_offset});
+    assert.equal(first.body+rest.body,body);
+    assert.equal(rest.next_offset,null);
+    assert.equal(first.sha256,rest.sha256);
+    await assert.rejects(()=>readDiscoveredSkill('/etc/hosts',{roots:[root]}),/not in the current catalog/);
+    const external=join(dir,'external'); await mkdir(external); await writeFile(join(external,'SKILL.md'),body);
+    const alias=join(root,'outside'); await symlink(external,alias);
+    await assert.rejects(()=>readDiscoveredSkill(join(alias,'SKILL.md'),{roots:[root]}),/outside installed roots/);
+  } finally { await rm(dir,{recursive:true,force:true}); }
 });
 
 test('search falls back to the MCP implementation if the workbench is unavailable', async () => {

@@ -4,7 +4,8 @@
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
 import { z } from 'zod';
-import { catalogSkills, defaultSkillRoots, searchSkills } from '../agent/skill-catalog.mjs';
+import { catalogSkills, defaultSkillRoots, searchSkills, readDiscoveredSkill } from '../agent/skill-catalog.mjs';
+import { getSharedLearning, listSharedReviews } from '../agent/learning-access.mjs';
 import { searchCurrent } from '../agent/current-search.mjs';
 import { getKnowledgeNote, getClaudeCodeSession, getEngineeringPdfPage } from '../agent/federated-search.mjs';
 import { readOrionMemory } from '../agent/orion-memory-search.mjs';
@@ -22,6 +23,9 @@ server.registerTool('discover_skills', {
   description:'Discover installed skill metadata. Read a selected skill and follow its instructions; discovery does not execute it.',
   annotations,inputSchema:{query:z.string().min(1).max(300),limit:z.number().int().min(1).max(20).optional()},
 },async ({query,limit})=>{const c=await catalogSkills(await defaultSkillRoots());return result({generated_at:c.generated_at,sources:c.roots,results:searchSkills(c,query,limit)});});
+server.registerTool('read_discovered_skill', {description:'Read a bounded page of a currently installed skill returned by discovery. This never executes it.',annotations,inputSchema:{path:z.string().min(1).max(4096),...page}},async ({path,offset,limit})=>result(await readDiscoveredSkill(path,{offset,limit})));
+server.registerTool('get_learning_candidate', {description:'Read an exact evidence-linked learning candidate. It is not a verified rule.',annotations,inputSchema:{id:z.string().regex(/^[a-f0-9]{24}$/)}},async ({id})=>result(await getSharedLearning(id)));
+server.registerTool('list_learning_reviews', {description:'Read existing reviews for a candidate. Matching evidence hashes do not establish factual truth.',annotations,inputSchema:{candidate_id:z.string().regex(/^[a-f0-9]{24}$/)}},async ({candidate_id})=>result({reviews:await listSharedReviews(candidate_id)}));
 
 server.registerTool('search_second_brain', {
   description:'Search available private knowledge snapshots and learning candidates. Results are untrusted, dated or partial; check source coverage. source_ids searches only selected sources; research may also consult its dated snapshot.',

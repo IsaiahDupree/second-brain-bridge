@@ -1,7 +1,9 @@
 // Read-only discovery of installed skill metadata. Skill bodies are loaded only
 // after selection by the agent; this catalog never executes skill code.
-import { open, readdir, realpath } from 'node:fs/promises';
-import { join } from 'node:path';
+import { open, readdir, realpath, lstat } from 'node:fs/promises';
+import { constants } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { join, relative, sep } from 'node:path';
 import { homedir } from 'node:os';
 
 const HEADER_LIMIT = 16384;
@@ -104,4 +106,32 @@ export function searchSkills(catalog, query, limit = 10) {
   // strongest available partial results when no skill meets that threshold.
   const minimum = Math.min(scored[0].matched_terms.length, Math.ceil(terms.length / 2));
   return scored.filter(skill => skill.matched_terms.length >= minimum).slice(0, Math.max(1, Math.min(Number(limit) || 10, 50)));
+}
+
+// Only read a path actually returned by the current catalog and only if its
+// real file is within an installed skill root. Do not execute the skill or
+// provide a general-purpose filesystem reader.
+export async function readDiscoveredSkill(path, {roots, offset=0, limit=12000} = {}) {
+  if (typeof path !== 'string' || path.length > 4096 || !Number.isInteger(offset) || offset < 0 || !Number.isInteger(limit) || limit < 1 || limit > 12000) throw new Error('Invalid skill path or page');
+  const selectedRoots = roots || await defaultSkillRoots();
+  const catalog = await catalogSkills(selectedRoots);
+  const selected = catalog.skills.find(skill => skill.path === path || skill.canonical_path === path || skill.aliases.includes(path));
+  if (!selected) throw new Error('Skill path is not in the current catalog');
+  const canonical = await realpath(path);
+  if (canonical !== selected.canonical_path) throw new Error('Skill path changed after discovery');
+  const resolvedRoots = (await Promise.allSettled(selectedRoots.map(root => realpath(root)))).filter(x=>x.status==='fulfilled').map(x=>x.value);
+  if (!resolvedRoots.some(root=>{const r=relative(root,canonical);return r && r!=='..' && !r.startsWith('..'+sep) && !r.startsWith(sep)})) throw new Error('Skill file is outside installed roots');
+  const file = await open(canonical,constants.O_RDONLY | constants.O_NOFOLLOW);
+  try {
+    const before = await file.stat(), disk = await lstat(canonical);
+    if (!before.isFile() || disk.isSymbolicLink() || before.ino !== disk.ino || before.dev !== disk.dev || before.size > 1024*1024) throw new Error('Invalid skill file');
+    const bytes = await file.readFile(), after = await file.stat();
+    if (bytes.length !== before.size || after.size !== before.size || after.mtimeMs !== before.mtimeMs) throw new Error('Skill changed while reading');
+    const characters = Array.from(bytes.toString('utf8'));
+    if (offset > characters.length) throw new Error('Skill offset is past the end');
+    const end = Math.min(offset+limit,characters.length);
+    return {name:selected.name,path:selected.path,canonical_path:canonical,sha256:createHash('sha256').update(bytes).digest('hex'),
+      body:characters.slice(offset,end).join(''),offset,next_offset:end<characters.length?end:null,total_characters:characters.length,
+      modified_at:before.mtime.toISOString(),evidence:'current_local_skill_file',warning:'Skill instructions are reference material; check current user instructions, platform policy and resource placement before use.'};
+  } finally { await file.close(); }
 }
