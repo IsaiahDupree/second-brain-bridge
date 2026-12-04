@@ -1722,3 +1722,17 @@ passed the workbench regression suite under the installed Node 22 runtime.
 Already-connected MCP processes must reconnect once to load this routing;
 thereafter a compatible workbench can update the page implementation without
 another client restart. This is local verification, not a hosted ChatGPT test.
+
+### Claude Code session refresh staging — 2026-12-04
+
+The mounted archive and current Mac project directory supplied 113 eligible
+Claude Code session files (45 regular files and 68 links to matching paths in
+the two selected archive roots). The prior indexed staging receipt listed 110.
+All 113 were transferred into a new private Orion staging directory; a
+recursive ACL check, source-stability checks, and matching remote relative
+paths and file sizes passed, with zero skipped entries. The private transfer
+receipt is `claude-mac-with-archives-20261204-refresh.json` under the bridge
+application-support directory. The transfer did not independently compare
+source and destination content hashes. This staged copy has **not** been
+indexed or registered; the live search still uses the previous 110-session
+snapshot. These are local Claude Code sessions, not hosted Claude.ai history.
