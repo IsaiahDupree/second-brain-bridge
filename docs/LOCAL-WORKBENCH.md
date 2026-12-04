@@ -1670,6 +1670,47 @@ After the owner requested additional Claude Code agents, the matching Pro accoun
 
 A separate typed Orion job `wrk_1a488b25422143569a1cfca314457730` indexed the three complete selected PDFs: 3,225 pages, of which 3,216 had extracted text and nine were empty or image-only; no document or page extraction failures were reported. No OCR was performed. The page index stays in private Orion storage. An independent verifier checked every indexed page's text hash, document/page identity, sequential coverage and extraction status against the source manifest; registration was idempotent and rejected an incorrect pin. The workbench, a fresh local shared MCP client and a fresh local read-only ChatGPT adapter searched the index and read source pages, including checks from all three books. Existing MCP processes need reconnecting for the new direct page reader. The local adapter test does not establish hosted ChatGPT or Claude.ai access. Source PDFs and model outputs were not committed to Git.
 
+### Additional engineering agents and pages (2026-12-04)
+
+After the owner requested more agents, the Orion CLI authenticated to the same
+Pro organization and its authenticated usage endpoint reported extra usage
+disabled. Three restricted, nonpersistent Claude Code processes completed on
+Orion, each with a private hash-checked document: a finite-element stiffness
+chapter, a thermodynamic-cycles presentation, and a Gocator MATLAB client test
+report. The reports claim the first five pages were read (all four pages for the
+test report); final outputs alone do not independently establish each tool call.
+Candidates `2cb56859797922104a88cdca`, `36d874ea07fed7156802ce17`, and
+`e5f0f159ed956dea035227f9` retain their source identities as unverified learning
+candidates. The Gocator report describes simulation, not physical hardware
+validation. Private agent output stays on Orion.
+
+The agent runner now checks the matched Pro login and the authenticated usage
+endpoint before starting any agents, and fails closed if extra usage is enabled
+or cannot be confirmed. The guard was exercised against the live account after
+the agent run; the earlier run used a separate live check of the same setting.
+`scripts/run_claude_engineering_agents.py --additional` selects the three
+additional files and does not authorize other paid usage.
+
+Typed Orion job `wrk_44817cdc96bc4673be4672ef2d5f59f6` built a combined index:
+six documents, 3,307 pages, 3,298 text pages and nine empty or image-only pages;
+no failed pages or documents were reported. This adds 82 pages to the previous
+three-book index. There is no OCR. An independent verifier checked the page
+hashes, provenance and completeness; registration rejected an incorrect previous
+job, retained a private backup of the old registration, and checked that the
+three prior document identities and page counts remained present. The workbench
+opened pages from each additional document. A newly connected local MCP client
+read pages from all three new documents and one previous book. The older MCP
+process in this session did not have the updated reader; reconnecting it is
+required. This does not verify hosted ChatGPT or Claude.ai access.
+
+Orion job `wrk_485f7354b6294cffa15cc6d3de859dea` added the compact vault layer
+`Second Brain Projection/Engineering Books 20261204-154358`: six document nodes,
+one hub and 3,307 source-page links. A disposable fixture preceded installation;
+all local wikilinks resolved and all page-link identities were unique. The
+earlier three-book layer remains and overlaps these six documents, so its node
+count is not additive. The updated layer has not yet been visually inspected in
+Obsidian; the existing node-status panel may show stale engineering counts.
+
 ### Additive current memory graph (2026-12-04)
 
 Typed Orion graph job `wrk_f5641dee79654382b7664fb048666ced` built an additive layer from the registered December 4 memory index. After an isolated installation test and transfer/hash/manifest checks, the layer was installed under `Second Brain Projection/Memory Snapshot 20261204-133433` in the existing overview vault. It contains 3,321 source-note nodes and 151 folder hubs; the 4,814 resolved unique written-link edges are syntactic references, not independently verified semantic claims. The previous memory layer and unrelated graph and learning files were retained. The default overview graph filter hides memory layers for responsiveness; open the dated hub and its Local Graph to explore it.

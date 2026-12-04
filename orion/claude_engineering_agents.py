@@ -14,6 +14,7 @@ import stat
 import subprocess
 import sys
 import time
+import urllib.request
 import uuid
 
 CLAUDE=Path('C:/Users/Isaia/.local/bin/claude.exe')
@@ -25,6 +26,11 @@ SOURCES=[
     ('thermodynamics',Path('D:/Cengel Y. - Introduction to thermodynamics and heat transfer-McGraw Hill (2008).pdf')),
     ('thermodynamics-solutions',Path('D:/Yunus A. Cengel - Introduction to Thermodynamics and Heat Transfer_ Solutions Manual (2008).pdf')),
     ('aircraft-propulsion',Path('C:/Users/Isaia/Documents/Books/Saeed Farokhi - Aircraft Propulsion-Wiley (2014).pdf')),
+]
+ADDITIONAL_SOURCES=[
+    ('finite-element-structures',Path('D:/Chapter 7.pdf')),
+    ('thermodynamic-cycles',Path('D:/presentation 24.pdf')),
+    ('gocator-matlab-test',Path('D:/Gocator MATLAB Client Test Report.pdf')),
 ]
 
 
@@ -44,17 +50,34 @@ def acl(path,recurse=False):
     if json.loads(x.stdout).get('private_allowlist_pass') is not True:raise ValueError('private ACL rejected')
 
 
-def execute():
+def assert_extra_usage_disabled():
+    """Fail closed if the signed-in Claude account's usage switch is unknown."""
+    try:
+        credential=Path.home()/'.claude/.credentials.json'
+        if not credential.is_file() or credential.stat().st_size>1024*1024:raise ValueError('credential unavailable')
+        token=json.loads(credential.read_text(encoding='utf8'))['claudeAiOauth']['accessToken']
+        if not isinstance(token,str) or not token:raise ValueError('credential unavailable')
+        request=urllib.request.Request('https://api.anthropic.com/api/oauth/usage',headers={
+            'Authorization':'Bearer '+token,'anthropic-beta':'oauth-2025-04-20','User-Agent':'claude-code/2.1.0'})
+        with urllib.request.urlopen(request,timeout=15) as response:
+            raw=response.read(1024*1024+1)
+        if len(raw)>1024*1024 or (json.loads(raw).get('extra_usage') or {}).get('is_enabled') is not False:raise ValueError('extra usage not confirmed off')
+    except Exception:
+        raise RuntimeError('Claude extra usage could not be confirmed off; no agents started') from None
+
+
+def execute(sources):
     env=os.environ.copy()
     for key in ('ANTHROPIC_API_KEY','ANTHROPIC_AUTH_TOKEN','ANTHROPIC_BASE_URL'):env.pop(key,None)
     auth=subprocess.run([str(CLAUDE),'auth','status','--json'],capture_output=True,text=True,timeout=20,check=True,env=env)
     status=json.loads(auth.stdout)
     if status.get('loggedIn') is not True or status.get('authMethod')!='claude.ai' or status.get('subscriptionType')!='pro' or status.get('orgId')!=ORG:
         raise ValueError('Claude authentication does not match verified Pro account')
+    assert_extra_usage_disabled()
     parent=PARENT.resolve(strict=True);acl(parent)
     run=parent/('engineering-agents-'+uuid.uuid4().hex);run.mkdir();acl(run)
     tasks=[]
-    for label,source in SOURCES:
+    for label,source in sources:
         s=source.lstat()
         if source.resolve(strict=True)!=source or not stat.S_ISREG(s.st_mode) or source.is_symlink() or getattr(s,'st_file_attributes',0)&0x400 or not 0<s.st_size<=100*1024*1024:raise ValueError('unsafe selected engineering PDF')
         work=run/label;work.mkdir();doc=work/'source.pdf';digest=sha(source);shutil.copyfile(source,doc)
@@ -115,13 +138,14 @@ def execute():
 
 
 def main():
-    if sys.platform!='win32' or len(sys.argv)!=1:raise RuntimeError('Orion Windows only; no arguments')
+    if sys.platform!='win32' or len(sys.argv)>2 or (len(sys.argv)==2 and sys.argv[1]!='--additional'):raise RuntimeError('Orion Windows only; optional --additional')
+    sources=ADDITIONAL_SOURCES if len(sys.argv)==2 else SOURCES
     os.environ['ORION_CONTROL_HOME']='C:/orion/control';sys.path.insert(0,'C:/orion/releases/orion-control-plane-everreach-native-20261127')
     from shared.receipt import append_receipt,build_receipt,utc_now
-    cid='cmd_'+uuid.uuid4().hex;started=utc_now();params={'task':'engineering_document_indexing','agents':3,'billing':'verified_included_pro_only'}
+    cid='cmd_'+uuid.uuid4().hex;started=utc_now();params={'task':'engineering_document_indexing','agents':3,'billing':'verified_included_pro_only','source_set':'additional' if len(sys.argv)==2 else 'original'}
     append_receipt(build_receipt('orion-control','task.claude_engineering_agents','running',command_id=cid,actor='second-brain-operator',params=params,started_at=started))
     try:
-        result=execute()
+        result=execute(sources)
         append_receipt(build_receipt('orion-control','task.claude_engineering_agents','success',command_id=cid,actor='second-brain-operator',params=params,started_at=started,completed_at=utc_now(),result=result))
     except Exception as error:
         append_receipt(build_receipt('orion-control','task.claude_engineering_agents','failed',command_id=cid,actor='second-brain-operator',params=params,started_at=started,completed_at=utc_now(),error=type(error).__name__))

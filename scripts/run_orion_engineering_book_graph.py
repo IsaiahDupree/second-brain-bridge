@@ -15,7 +15,7 @@ def read_registration(path):
     s=path.lstat()
     if not stat.S_ISREG(s.st_mode) or path.is_symlink() or s.st_uid!=os.getuid() or s.st_mode&0o077 or s.st_size>16384:raise ValueError('unsafe registration')
     r=json.loads(path.read_text())
-    if r.get('format')!='engineering-book-index-v1' or not re.fullmatch(r'wrk_[a-f0-9]{32}',r.get('job_id','')) or any(not re.fullmatch(r'[a-f0-9]{64}',r.get(k,'')) for k in ('sha256','manifest_sha256')) or {d['sha256'] for d in r['documents']}!=set(CANDIDATES):raise ValueError('invalid registration')
+    if r.get('format')!='engineering-book-index-v1' or not re.fullmatch(r'wrk_[a-f0-9]{32}',r.get('job_id','')) or any(not re.fullmatch(r'[a-f0-9]{64}',r.get(k,'')) for k in ('sha256','manifest_sha256')) or not set(CANDIDATES).issubset({d['sha256'] for d in r['documents']}):raise ValueError('invalid registration')
     return r
 
 def candidate_links(vault):
@@ -75,13 +75,13 @@ foreach($x in @($r,$b,$t,$l)){{if(-not ((& $c -Path $x|ConvertFrom-Json).private
         job=ready.get('job_id');run=ready.get('run_dir','');coverage=ready.get('coverage',{})
         if not re.fullmatch(r'wrk_[a-f0-9]{32}',job or '') or not re.fullmatch(r'C:\\Users\\Isaia\\AppData\\Local\\SecondBrainOrion\\private\\knowledge-stage-v4\\book-graph-[a-z0-9_]+',run):raise ValueError('unsafe graph artifact identity')
         indexed=datetime.datetime.fromisoformat(reg['indexed_at'].replace('Z','+00:00')).astimezone(datetime.timezone.utc).strftime('%Y%m%d-%H%M%S');prefix='Second Brain Projection/Engineering Books '+indexed
-        if (coverage.get('format')!='engineering-book-graph-v1' or coverage.get('prefix')!=prefix or coverage.get('index_sha256')!=reg['sha256'] or coverage.get('manifest_sha256')!=reg['manifest_sha256'] or coverage.get('indexed_at')!=reg['indexed_at'] or coverage.get('documents')!=reg['counts']['documents'] or coverage.get('page_links')!=reg['note_count'] or coverage.get('graph_files')!=4 or any(coverage.get(k)!=reg['counts'][k] for k in ('text_pages','empty_pages','failed_pages')) or not re.fullmatch(r'[a-f0-9]{64}',coverage.get('archive_sha256','')) or type(ready.get('artifact_bytes')) is not int or not 0<ready['artifact_bytes']<=64*1024*1024):raise ValueError('graph coverage mismatch')
+        if (coverage.get('format')!='engineering-book-graph-v1' or coverage.get('prefix')!=prefix or coverage.get('index_sha256')!=reg['sha256'] or coverage.get('manifest_sha256')!=reg['manifest_sha256'] or coverage.get('indexed_at')!=reg['indexed_at'] or coverage.get('documents')!=reg['counts']['documents'] or coverage.get('page_links')!=reg['note_count'] or coverage.get('graph_files')!=reg['counts']['documents']+1 or any(coverage.get(k)!=reg['counts'][k] for k in ('text_pages','empty_pages','failed_pages')) or not re.fullmatch(r'[a-f0-9]{64}',coverage.get('archive_sha256','')) or type(ready.get('artifact_bytes')) is not int or not 0<ready['artifact_bytes']<=64*1024*1024):raise ValueError('graph coverage mismatch')
         remote_file='/'+run.replace('\\','/')+'/private/'+job+'/out/engineering-book-graph.tar.gz';archive=stage/'graph.tar.gz'
         fetched=subprocess.run(['sftp','-o','BatchMode=yes','-b','-','orion'],input=f'get "{remote_file}" "{archive}"\n',capture_output=True,text=True,timeout=180)
         if fetched.returncode or archive.stat().st_size!=ready['artifact_bytes'] or sha(archive)!=coverage['archive_sha256']:raise ValueError('graph transfer mismatch')
         sys.path.insert(0,str(repo/'orion'));from extract_vault_stage import extract
         extracted=extract(archive,stage/'extracted',coverage['archive_sha256'])
-        if extracted['notes']!=4 or extracted['staging_manifest_sha256']!=coverage['graph_manifest_sha256']:raise ValueError('graph extraction mismatch')
+        if extracted['notes']!=reg['counts']['documents']+1 or extracted['staging_manifest_sha256']!=coverage['graph_manifest_sha256']:raise ValueError('graph extraction mismatch')
         if read_registration(regfile)!=reg or any(sha(Path(p))!=h for p,h in checks.items()):raise ValueError('source changed during graph build')
         if fixture:
             vault=stage/'fixture-vault';vault.mkdir(mode=0o700);(vault/'Second Brain Projection').mkdir(mode=0o700)

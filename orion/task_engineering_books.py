@@ -19,6 +19,7 @@ OLD=Path('C:/orion/releases/orion-control-plane-everreach-native-20261127')
 PRIVATE=Path('C:/Users/Isaia/AppData/Local/SecondBrainOrion/private')
 CHECKER_SHA='89d3f3eb1fc188b8f0458abf73a9546ba6451e1e24f9de27f091762a5738ff5a'
 LABELS=('thermodynamics','thermodynamics-solutions','aircraft-propulsion')
+ADDITIONAL_LABELS=('finite-element-structures','thermodynamic-cycles','gocator-matlab-test')
 
 
 def sha(path):
@@ -29,12 +30,19 @@ def sha(path):
 
 
 def main():
-    if sys.platform!='win32' or len(sys.argv)!=6 or sys.argv[5] not in ('fixture','live'):raise ValueError('invalid book task arguments')
+    if sys.platform!='win32' or len(sys.argv) not in (6,7) or sys.argv[5] not in ('fixture','live'):raise ValueError('invalid book task arguments')
     source_id=sys.argv[1];builder=Path(sys.argv[2]).resolve(strict=True);builder_sha=sys.argv[3];token=Path(sys.argv[4]).resolve(strict=True);fixture=sys.argv[5]=='fixture'
     if not re.fullmatch(r'[a-f0-9]{32}',source_id) or not re.fullmatch(r'[a-f0-9]{64}',builder_sha):raise ValueError('invalid pins')
+    extra_id=sys.argv[6] if len(sys.argv)==7 else None
+    if extra_id is not None and (not re.fullmatch(r'[a-f0-9]{32}',extra_id) or extra_id==source_id):raise ValueError('invalid additional run')
     old=OLD.resolve(strict=True);parent=(PRIVATE/'knowledge-stage-v4').resolve(strict=True)
     agent_parent=(PRIVATE/'claude-indexing-20261127').resolve(strict=True);agent_run=agent_parent/('engineering-agents-'+source_id)
     if agent_run.resolve(strict=True)!=agent_run or agent_run.is_symlink():raise ValueError('unsafe agent source')
+    runs=[(agent_run,LABELS)]
+    if extra_id:
+        extra_run=agent_parent/('engineering-agents-'+extra_id)
+        if extra_run.resolve(strict=True)!=extra_run or extra_run.is_symlink():raise ValueError('unsafe additional agent source')
+        runs.append((extra_run,ADDITIONAL_LABELS))
     checker=old/'workers/check_private_acl.ps1'
     if sha(checker)!=CHECKER_SHA or sha(builder)!=builder_sha:raise ValueError('code pin mismatch')
     def acl(path,recurse=False):
@@ -43,10 +51,11 @@ def main():
         result=subprocess.run(args,capture_output=True,text=True,timeout=180,check=True)
         if json.loads(result.stdout).get('private_allowlist_pass') is not True:raise ValueError('private ACL rejected')
     for path in (parent,agent_parent,agent_run,builder,token):acl(path,recurse=path==agent_run)
+    if extra_id:acl(extra_run,True)
     if token.stat().st_size!=64 or not re.fullmatch(r'[a-f0-9]{64}',token.read_text('ascii')):raise ValueError('invalid control token')
     os.environ['ORION_CONTROL_HOME']='C:/orion/control';sys.path.insert(0,str(old))
     from shared.receipt import append_receipt,build_receipt,utc_now
-    cid='cmd_'+uuid.uuid4().hex;started=utc_now();params={'source_run':source_id,'builder_sha256':builder_sha,'fixture':fixture}
+    cid='cmd_'+uuid.uuid4().hex;started=utc_now();params={'source_run':source_id,'additional_source_run':extra_id,'builder_sha256':builder_sha,'fixture':fixture}
     append_receipt(build_receipt('orion-control','task.engineering_books','running',command_id=cid,actor='second-brain-operator',params=params,started_at=started))
     run=Path(tempfile.mkdtemp(prefix='engineering-book-task-',dir=parent)).resolve();process=None;terminal=False;jid=None;published=False;completed=False
     try:
@@ -54,8 +63,9 @@ def main():
         for name in ('control-api','workers','shared','modeling','host-agent'):shutil.copytree(old/name,root/name,ignore=shutil.ignore_patterns('__pycache__','*.pyc'))
         home=run/'control';home.mkdir();work=run/'work';(work/'jobs').mkdir(parents=True);(work/'inputs').mkdir();private=run/'private';private.mkdir();source=run/'source';source.mkdir()
         docs=[]
-        for label in LABELS:
-            folder=agent_run/label;meta=json.loads((folder/'SOURCE.md').read_text(encoding='utf8'));original=folder/'source.pdf'
+        for run_dir,labels in runs:
+          for label in labels:
+            folder=run_dir/label;meta=json.loads((folder/'SOURCE.md').read_text(encoding='utf8'));original=folder/'source.pdf'
             if not re.fullmatch(r'[a-f0-9]{64}',meta.get('sha256','')) or sha(original)!=meta['sha256'] or original.stat().st_size!=meta.get('bytes'):raise ValueError('agent document changed')
             if fixture:
                 from pypdf import PdfReader,PdfWriter
@@ -114,7 +124,8 @@ def main():
             finally:db.close()
             acl(private/jid,True)
             if fixture:
-                if coverage['counts']['documents']!=3 or coverage['counts']['pages']!=3:raise ValueError('fixture page count mismatch')
+                expected=sum(len(labels) for _,labels in runs)
+                if coverage['counts']['documents']!=expected or coverage['counts']['pages']!=expected:raise ValueError('fixture page count mismatch')
                 result={'event':'complete','fixture':True,'job_id':jid,'counts':coverage['counts'],'index_integrity':True}
             else:
                 target=agent_parent/('engineering-book-index-'+jid);temporary=agent_parent/('.engineering-book-index-'+uuid.uuid4().hex)

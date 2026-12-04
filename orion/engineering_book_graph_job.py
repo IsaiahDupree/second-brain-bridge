@@ -29,7 +29,7 @@ def main():
     index=a.source/'books.sqlite';manifest=a.source/'manifest.json';coverage=a.source/'coverage.json';links=a.source/'candidate-links.json'
     if hashlib.sha256(coverage.read_bytes()).hexdigest()!=pins['coverage'] or hashlib.sha256(links.read_bytes()).hexdigest()!=pins['links']:raise ValueError('graph input pin mismatch')
     checked=verify(index,manifest,coverage,pins['index'],pins['manifest']);link_data=json.loads(links.read_text(encoding='utf8'))
-    if not isinstance(link_data,dict) or set(link_data)!={x['sha256'] for x in checked['documents']}:raise ValueError('candidate links do not cover sources')
+    if not isinstance(link_data,dict) or not set(link_data).issubset({x['sha256'] for x in checked['documents']}):raise ValueError('candidate links do not match sources')
     for digest,item in link_data.items():
         path=item.get('path');candidate=item.get('candidate_id')
         if not isinstance(path,str) or not path.startswith('Second Brain Projection/Shared Agent Learnings/Candidates/') or any(x in path for x in ('\0','\r','\n','[',']','|','\\')) or '..' in path.split('/') or not re.fullmatch(r'[a-f0-9]{24}',candidate or '') or not path.endswith(candidate[:8]):raise ValueError('invalid candidate link')
@@ -52,8 +52,9 @@ def main():
         page_list=pages[digest]
         if len(page_list)!=doc['pages']:raise ValueError('page count changed')
         node=[f'# {label}','','Private Orion source-document snapshot.',f'Source: `{doc["source_path"]}`',f'Source SHA-256: `{digest}`',
-              f'Indexed: {checked["indexed_at"]}',f'Pages: {len(page_list)}. Extracted text only; no OCR.','',f'[[{root}|Engineering Books]]',
-              f'[[{link_data[digest]["path"]}|Claude source-map candidate (unverified)]]','','## Source pages','']
+              f'Indexed: {checked["indexed_at"]}',f'Pages: {len(page_list)}. Extracted text only; no OCR.','',f'[[{root}|Engineering Books]]']
+        if digest in link_data:node.append(f'[[{link_data[digest]["path"]}|Claude source-map candidate (unverified)]]')
+        node.extend(['','## Source pages',''])
         for item in page_list:
             n=item['page'];status=item['extraction_status'];notice='' if status=='text_extracted' else ' — '+status.replace('_',' ')
             node.append(f'- [Page {n}](http://127.0.0.1:8842/?pdf={digest}-p{n:04d}){notice}')
