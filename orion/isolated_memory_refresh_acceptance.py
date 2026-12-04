@@ -26,12 +26,15 @@ def sha(path):return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
 def main():
-    if sys.platform!='win32' or len(sys.argv) not in (7,8) or (len(sys.argv)==8 and sys.argv[7] not in ('--client-handoff','--registration-handoff')):raise ValueError('expected extension, bundle, fixture token, port, query bundle and pin on Orion Windows')
-    handoff=len(sys.argv)==8
-    registration_handoff=handoff and sys.argv[7]=='--registration-handoff'
+    if sys.platform!='win32' or len(sys.argv) not in (7,8,10) or (len(sys.argv)==8 and sys.argv[7]!='--client-handoff') or (len(sys.argv)==10 and sys.argv[7]!='--registration-handoff'):raise ValueError('expected extension, bundle, fixture token, port, query bundle and pin on Orion Windows')
+    handoff=len(sys.argv) in (8,10)
+    registration_handoff=len(sys.argv)==10
     extension,bundle,source_token=(Path(x).resolve(strict=True) for x in sys.argv[1:4]);port=int(sys.argv[4])
     query_bundle=Path(sys.argv[5]).resolve(strict=True);query_sha=sys.argv[6]
     if len(query_sha)!=64 or any(c not in '0123456789abcdef' for c in query_sha) or sha(query_bundle)!=query_sha:raise ValueError('query bundle pin mismatch')
+    if registration_handoff:
+        publisher=Path(sys.argv[8]).resolve(strict=True);publisher_sha=sys.argv[9]
+        if len(publisher_sha)!=64 or any(c not in '0123456789abcdef' for c in publisher_sha) or sha(publisher)!=publisher_sha:raise ValueError('publisher pin mismatch')
     if not 1024<=port<=65535:raise ValueError('invalid fixture port')
     old=Path('C:/orion/releases/orion-control-plane-everreach-native-20261127').resolve(strict=True)
     private_parent=Path('C:/Users/Isaia/AppData/Local/SecondBrainOrion/private/knowledge-stage-v4').resolve(strict=True)
@@ -49,6 +52,7 @@ def main():
         result=subprocess.run(args,capture_output=True,text=True,timeout=180,check=True)
         if json.loads(result.stdout).get('private_allowlist_pass') is not True:raise RuntimeError('private ACL rejected')
     for path in (private_parent,extension,bundle,source_token,query_bundle):acl(path,recurse=path==extension)
+    if registration_handoff:acl(publisher)
     with tempfile.TemporaryDirectory(prefix='memory-refresh-acceptance-',dir=private_parent) as temp:
         base=Path(temp).resolve();acl(base);root=base/'runtime';root.mkdir()
         for name in ('control-api','workers','shared','modeling','host-agent'):
@@ -121,18 +125,37 @@ def main():
                     # isolated Mac HOME to test the production reader path.
                     production_root=Path('C:/Users/Isaia/AppData/Local/SecondBrainOrion/private/jobs').resolve(strict=True)
                     acl(production_root);mirror_id=jid if registration_handoff else 'wrk_'+uuid.uuid4().hex;mirror=production_root/mirror_id
-                    mirror.mkdir();mirror_out=mirror/'out'
                     try:
-                        if registration_handoff:shutil.copytree(out,mirror_out)
+                        if registration_handoff:
+                            sys.path.insert(0,str(publisher))
+                            from publish_memory_refresh import publish
+                            published=publish(private,production_root,checker,jid,sha(registry),sha(bundle))
+                            if published.get('published') is not True or published.get('already_present') is not False or published.get('index_sha256')!=receipt['index_sha256']:raise ValueError('fixture publication mismatch')
+                            retry=publish(private,production_root,checker,jid,sha(registry),sha(bundle))
+                            if retry.get('already_present') is not True:raise ValueError('fixture publication retry mismatch')
+                            try:publish(private,production_root,checker,jid,'0'*64,sha(bundle))
+                            except ValueError:pass
+                            else:raise ValueError('fixture publication accepted wrong pin')
+                            extra=mirror/'unexpected.txt';extra.write_text('fixture conflict')
+                            try:
+                                try:publish(private,production_root,checker,jid,sha(registry),sha(bundle))
+                                except ValueError:pass
+                                else:raise ValueError('fixture publication accepted changed destination')
+                            finally:extra.unlink()
                         else:
+                            mirror.mkdir();mirror_out=mirror/'out'
                             mirror_out.mkdir();shutil.copyfile(out/'knowledge.sqlite',mirror_out/'knowledge.sqlite')
+                        mirror_out=mirror/'out'
                         acl(mirror,True)
                         if sha(mirror_out/'knowledge.sqlite')!=receipt['index_sha256']:raise ValueError('fixture copy mismatch')
                     except BaseException:
-                        shutil.rmtree(mirror);raise
+                        # A published directory is never removed without its
+                        # separately verified fixture manifest.
+                        raise
                     result['handoff_fixture']={'job_id':mirror_id,'sha256':receipt['index_sha256'],'stage_manifest_sha256':receipt['stage_manifest_sha256'],
                       'verification_sha256':sha(out/'verification.json'),'registry_sha256':sha(registry),'bundle_sha256':sha(bundle),'indexed_at':receipt['indexed_at']}
                     if registration_handoff:
+                        result['publisher_verified']=True
                         result['handoff_fixture']['files']={p.relative_to(mirror).as_posix():sha(p) for p in mirror.rglob('*') if p.is_file()}
                         result['handoff_fixture']['directories']=sorted(p.relative_to(mirror).as_posix() for p in mirror.rglob('*') if p.is_dir())
                 print(json.dumps(result),flush=True)
