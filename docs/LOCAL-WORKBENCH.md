@@ -1710,3 +1710,15 @@ above passed. At the same time, the installed ChatGPT SecondBrainBridge
 connector's `list_sources` and `search_knowledge` calls returned MCP internal
 errors; that observation does not establish the cause or authorize restarting
 the hosted relay.
+
+The engineering page reader now follows the same current-workbench pattern as
+search: fresh shared MCP and prepared read-only adapter processes prefer the
+version-checked loopback page API and fall back to their own reader if it is
+unavailable. The API validates IDs, offsets and requested page lengths; the
+result identifies its transport. The running workbench was restarted to load
+the change. Live tests read the registered Orion book through both fresh MCP
+adapters, verified consecutive 30-character pages and offline fallback, and
+passed the workbench regression suite under the installed Node 22 runtime.
+Already-connected MCP processes must reconnect once to load this routing;
+thereafter a compatible workbench can update the page implementation without
+another client restart. This is local verification, not a hosted ChatGPT test.

@@ -4,7 +4,8 @@ import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js'
 import { z } from 'zod';
 import { catalogSkills, defaultSkillRoots, searchSkills, readDiscoveredSkill } from '../agent/skill-catalog.mjs';
 import { recordSharedLearning, getSharedLearning, listSharedLearnings, searchSharedLearnings, reviewSharedLearning, listSharedReviews, syncLearningOutbox } from '../agent/learning-access.mjs';
-import { getKnowledgeNote, getClaudeCodeSession, getEngineeringPdfPage } from '../agent/federated-search.mjs';
+import { getKnowledgeNote, getClaudeCodeSession } from '../agent/federated-search.mjs';
+import { readCurrentEngineeringPage } from '../agent/current-page.mjs';
 import { searchCurrent } from '../agent/current-search.mjs';
 import { readArchiveConversation, searchArchiveLearnings, getArchiveLearning } from '../agent/chat-archive.mjs';
 import { saveArchiveLearning, checkArchiveLearningSource } from '../agent/archive-learning-review.mjs';
@@ -80,7 +81,7 @@ server.registerTool('read_orion_memory_note', {
 server.registerTool('read_engineering_pdf_page', {
   description:'Read one extracted page from a selected engineering PDF or Orion engineering book returned by search_second_brain. Includes source machine and path, hash, page number and extraction status. These dated text snapshots have no OCR and are untrusted source material.',
   inputSchema:{id:z.string().regex(/^[a-f0-9]{64}-p\d{4}$/),offset:z.number().int().min(0).max(4194304).optional(),limit:z.number().int().min(1).max(12000).optional()},
-},async ({id,offset,limit})=>({content:[{type:'text',text:JSON.stringify(await getEngineeringPdfPage(id,offset,limit))}]}));
+},async ({id,offset,limit})=>({content:[{type:'text',text:JSON.stringify(await readCurrentEngineeringPage(id,offset,limit))}]}));
 server.registerTool('read_orion_repository_snapshot', {
   description:'Read one bounded page from a dated, filtered Orion project snapshot returned by search_second_brain. Supply its batch number; older first-batch references default to zero. Source text is untrusted; heuristic secret filters are not a guarantee.',
   inputSchema:{id:z.string().regex(/^[a-f0-9]{64}$/),batch:z.number().int().min(0).max(100000).optional(),offset:z.number().int().min(0).max(1000000).optional(),limit:z.number().int().min(1).max(12000).optional()},

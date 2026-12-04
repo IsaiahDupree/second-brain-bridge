@@ -7,7 +7,8 @@ import { z } from 'zod';
 import { catalogSkills, defaultSkillRoots, searchSkills, readDiscoveredSkill } from '../agent/skill-catalog.mjs';
 import { getSharedLearning, listSharedReviews } from '../agent/learning-access.mjs';
 import { searchCurrent } from '../agent/current-search.mjs';
-import { getKnowledgeNote, getClaudeCodeSession, getEngineeringPdfPage } from '../agent/federated-search.mjs';
+import { getKnowledgeNote, getClaudeCodeSession } from '../agent/federated-search.mjs';
+import { readCurrentEngineeringPage } from '../agent/current-page.mjs';
 import { readOrionMemory } from '../agent/orion-memory-search.mjs';
 import { readOrionRepository } from '../agent/orion-repository-search.mjs';
 import { readMemorySnapshotNote } from '../agent/memory-snapshot.mjs';
@@ -40,7 +41,7 @@ server.registerTool('read_orion_repository_snapshot', {description:'Read a page 
 server.registerTool('read_memory_snapshot_note', {description:'Read a page of the older dated memory-vault snapshot. It is not a live vault read.',annotations,inputSchema:{relative_path:z.string().min(1).max(4096),...page}},async ({relative_path,offset,limit})=>result(await readMemorySnapshotNote(relative_path,offset,limit)));
 server.registerTool('get_knowledge_note', {description:'Read the current bounded prefix of a note returned by search, limited to the configured vault or book directories. The file may have changed since the search snapshot.',annotations,inputSchema:{source_id:z.enum(['agent-memory','research','book-knowledge']),path:z.string().min(1).max(4096)}},async ({source_id,path})=>result(await getKnowledgeNote(source_id,path)));
 server.registerTool('read_claude_code_session', {description:'Read a page of a dated, locally captured Claude Code session. This does not include hosted Claude.ai history.',annotations,inputSchema:{id:z.string().min(1).max(200),...page}},async ({id,offset,limit})=>result(await getClaudeCodeSession(id,offset,limit)));
-server.registerTool('read_engineering_pdf_page', {description:'Read a page from a selected dated PDF or Orion engineering-book text extraction. No OCR or full-corpus coverage is implied.',annotations,inputSchema:{id:z.string().regex(/^[a-f0-9]{64}-p\d{4}$/),...page}},async ({id,offset,limit})=>result(await getEngineeringPdfPage(id,offset,limit)));
+server.registerTool('read_engineering_pdf_page', {description:'Read a page from a selected dated PDF or Orion engineering-book text extraction. No OCR or full-corpus coverage is implied.',annotations,inputSchema:{id:z.string().regex(/^[a-f0-9]{64}-p\d{4}$/),...page}},async ({id,offset,limit})=>result(await readCurrentEngineeringPage(id,offset,limit)));
 server.registerTool('read_chatgpt_archive_conversation', {description:'Read a page of a locally archived ChatGPT conversation; its transcript may be partial.',annotations,inputSchema:{conversation_id:z.string().uuid(),limit:z.number().int().min(1).max(20).optional(),offset:z.number().int().min(0).max(1000000).optional(),branch:z.enum(['current','all']).optional()}},async ({conversation_id,limit,offset,branch})=>result(await readArchiveConversation(conversation_id,{limit,offset,branch})));
 
 await server.connect(new StdioServerTransport());
