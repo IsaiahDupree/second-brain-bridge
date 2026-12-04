@@ -1,0 +1,100 @@
+"""Exercise the prepared typed memory refresh in a disposable Orion queue.
+
+The transfer server is a separate two-file fixture, not the owner's vault.
+The live control API and queue are not modified.
+"""
+import hashlib
+import json
+import os
+from pathlib import Path
+import secrets
+import shutil
+import socket
+import sqlite3
+import subprocess
+import sys
+import tempfile
+import time
+import urllib.request
+
+
+def sha(path):return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def main():
+    if sys.platform!='win32' or len(sys.argv)!=5:raise ValueError('expected extension, bundle, fixture token and transfer port on Orion Windows')
+    extension,bundle,source_token=(Path(x).resolve(strict=True) for x in sys.argv[1:4]);port=int(sys.argv[4])
+    if not 1024<=port<=65535:raise ValueError('invalid fixture port')
+    old=Path('C:/orion/releases/orion-control-plane-everreach-native-20261127').resolve(strict=True)
+    private_parent=Path('C:/Users/Isaia/AppData/Local/SecondBrainOrion/private/knowledge-stage-v4').resolve(strict=True)
+    expected=json.loads((extension/'manifest.json').read_text())
+    if expected.get('deployed') is not False or expected.get('job_type')!='knowledge.memory_refresh':raise ValueError('invalid extension')
+    if sha(old/'workers/orion_workers.py')!=expected['input_worker_sha256'] or sha(old/'shared/orion-worker-job.schema.json')!=expected['input_schema_sha256']:raise ValueError('retained runtime changed')
+    for name,digest in expected['files'].items():
+        if name not in ('orion_workers.py','orion-worker-job.schema.json','memory_refresh_worker.py') or sha(extension/name)!=digest:raise ValueError('extension pin mismatch')
+    if sha(bundle)!='7246ea764a6588a289e2ca4f24d7623aecdb648d58edf9a8468c55864163620f':raise ValueError('bundle pin mismatch')
+    checker=old/'workers/check_private_acl.ps1'
+    if sha(checker)!='89d3f3eb1fc188b8f0458abf73a9546ba6451e1e24f9de27f091762a5738ff5a':raise ValueError('ACL checker pin mismatch')
+    def acl(path,recurse=False):
+        args=[str(Path(os.environ['SystemRoot'])/'System32/WindowsPowerShell/v1.0/powershell.exe'),'-NoProfile','-NonInteractive','-File',str(checker),'-Path',str(path)]
+        if recurse:args.append('-Recurse')
+        result=subprocess.run(args,capture_output=True,text=True,timeout=180,check=True)
+        if json.loads(result.stdout).get('private_allowlist_pass') is not True:raise RuntimeError('private ACL rejected')
+    for path in (private_parent,extension,bundle,source_token):acl(path,recurse=path==extension)
+    with tempfile.TemporaryDirectory(prefix='memory-refresh-acceptance-',dir=private_parent) as temp:
+        base=Path(temp).resolve();acl(base);root=base/'runtime';root.mkdir()
+        for name in ('control-api','workers','shared','modeling','host-agent'):
+            shutil.copytree(old/name,root/name,ignore=shutil.ignore_patterns('__pycache__','*.pyc'))
+        for source,dest in [('orion_workers.py','workers/orion_workers.py'),('orion-worker-job.schema.json','shared/orion-worker-job.schema.json'),('memory_refresh_worker.py','workers/memory_refresh_worker.py')]:
+            shutil.copy2(extension/source,root/dest)
+            if sha(root/dest)!=expected['files'][source]:raise ValueError('copied extension changed')
+        home=base/'control';home.mkdir();work=base/'work';(work/'jobs').mkdir(parents=True);(work/'inputs').mkdir();private=base/'private';private.mkdir()
+        api_token=secrets.token_hex(32);tokenfile=home/'token';tokenfile.write_text(api_token,encoding='ascii')
+        new_checker=root/'workers/check_private_acl.ps1';python=Path(sys.executable).resolve(strict=True)
+        entry={'bundle_path':str(bundle),'bundle_sha256':sha(bundle),'python_path':str(python),'python_sha256':sha(python),'token_path':str(source_token),'port':port,
+               'handler_sha256':sha(root/'workers/memory_refresh_worker.py'),'acl_checker_path':str(new_checker),'acl_checker_sha256':sha(new_checker)}
+        registry=base/'registry.json';registry.write_text(json.dumps({'schema_version':'1.0','sources':{'fixture':entry}}),encoding='utf8');acl(base,True)
+        env=os.environ.copy();env.pop('ORION_CONTROL_TOKEN',None)
+        env.update({'ORION_CONTROL_HOME':str(home),'ORION_CONTROL_TOKEN_FILE':str(tokenfile),'ORION_CONTROL_BIND':'127.0.0.1','ORION_CONTROL_PORT':'18796',
+                    'ORION_WORKER_HOME':str(work),'ORION_WORKER_INPUT_ROOT':str(work/'inputs'),'ORION_WORKER_MIN_FREE_DISK_GB':'100',
+                    'ORION_KNOWLEDGE_JOBS_ROOT':str(private),'ORION_MEMORY_REFRESH_REGISTRY':str(registry),'ORION_KNOWLEDGE_ACL_CHECKER_SHA256':sha(new_checker)})
+        def api(topic,params):
+            body={'params':params,'actor':'memory-refresh-isolated-acceptance'}
+            req=urllib.request.Request('http://127.0.0.1:18796/api/services/orion/'+topic,data=json.dumps(body).encode(),headers={'Authorization':'Bearer '+api_token,'Content-Type':'application/json'},method='POST')
+            with urllib.request.urlopen(req,timeout=30) as response:data=json.load(response)
+            if not data.get('ok'):raise RuntimeError('API topic failed')
+            return data['result']
+        with socket.socket(socket.AF_INET,socket.SOCK_STREAM) as probe:probe.bind(('127.0.0.1',18796))
+        with (base/'stdout.log').open('w') as stdout,(base/'stderr.log').open('w') as stderr:
+            process=subprocess.Popen([sys.executable,str(root/'control-api/orion_control_api.py')],cwd=root,env=env,stdout=stdout,stderr=stderr)
+            try:
+                for _ in range(40):
+                    if process.poll() is not None:raise RuntimeError('isolated API exited')
+                    try:
+                        with urllib.request.urlopen('http://127.0.0.1:18796/api/health',timeout=1):break
+                    except OSError:time.sleep(.5)
+                else:raise RuntimeError('isolated API unavailable')
+                params={'source_id':'fixture','registry_sha256':sha(registry),'bundle_sha256':sha(bundle),'timeout_sec':120}
+                job=api('workers.submit',{'job_type':'knowledge.memory_refresh','params':params});jid=job['job_id']
+                for _ in range(150):
+                    status=api('workers.status',{'job_id':jid,'log_limit':100})
+                    if status['status'] not in ('queued','running'):break
+                    time.sleep(1)
+                if status['status']!='succeeded':raise RuntimeError('fixture job failed: '+json.dumps({'status':status.get('status'),'error':status.get('error')}))
+                out=private/jid/'out';receipt=json.loads((out/'verification.json').read_text())
+                if receipt.get('verified') is not True or receipt.get('registered') is not False or receipt.get('note_count')!=1 or receipt.get('counts',{}).get('excluded_sensitive_name')!=1 or sha(out/'knowledge.sqlite')!=receipt['index_sha256'] or sha(out/'stage/manifest.json')!=receipt['stage_manifest_sha256']:raise ValueError('fixture receipt mismatch')
+                db=sqlite3.connect((out/'knowledge.sqlite').as_uri()+'?mode=ro',uri=True)
+                try:
+                    rows=db.execute('SELECT text FROM notes').fetchall()
+                    if len(rows)!=1 or 'bounded Orion memory fixture' not in rows[0][0]:raise ValueError('fixture text missing')
+                finally:db.close()
+                acl(private/jid,True)
+                print(json.dumps({'isolated':True,'job_type':'knowledge.memory_refresh','status':status['status'],'notes':receipt['note_count'],
+                                  'sensitive_name_skipped':1,'source_text_verified':True,'private_acl_verified':True,'production_deployed':False}),flush=True)
+            finally:
+                process.terminate()
+                try:process.wait(timeout=10)
+                except subprocess.TimeoutExpired:process.kill();process.wait(timeout=10)
+
+
+if __name__=='__main__':main()
