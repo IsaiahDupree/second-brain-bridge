@@ -1675,3 +1675,26 @@ A separate typed Orion job `wrk_1a488b25422143569a1cfca314457730` indexed the th
 Typed Orion graph job `wrk_f5641dee79654382b7664fb048666ced` built an additive layer from the registered December 4 memory index. After an isolated installation test and transfer/hash/manifest checks, the layer was installed under `Second Brain Projection/Memory Snapshot 20261204-133433` in the existing overview vault. It contains 3,321 source-note nodes and 151 folder hubs; the 4,814 resolved unique written-link edges are syntactic references, not independently verified semantic claims. The previous memory layer and unrelated graph and learning files were retained. The default overview graph filter hides memory layers for responsiveness; open the dated hub and its Local Graph to explore it.
 
 The actual Obsidian app opened the dated hub and displayed its Local Graph through JetKVM. The node-status plugin was updated and reloaded to report the dated and legacy layers separately. After refresh it showed 7,978 Markdown notes in the overview vault at that moment, including 3,321 dated and 3,164 legacy memory-note nodes; these layers overlap and are not a count of unique memories. Graph filters and unresolved links can further change what is visible.
+
+## Compact engineering book graph — 2026-12-04
+
+The overview vault has an additive `Engineering Books 20261204-135700` layer:
+one collection hub and three document notes linking to 3,225 extracted page
+records in the registered private Orion book index. These are document
+membership and source-page links, not inferred semantic relationships; the
+pages themselves are not 3,225 Obsidian graph nodes. Each document also links
+to its Claude Code source-map candidate, which remains unverified. Nine pages
+are empty or image-only and no OCR was run. Page links use the local workbench
+at `127.0.0.1:8842` and require the Mac workbench and Orion index to be reachable.
+
+`scripts/run_orion_engineering_book_graph.py` builds an independently verified
+archive through a scoped typed `knowledge.vault_index` job, checks source pins,
+candidate links and private access, then installs a new dated folder without
+replacing existing notes. The `--fixture` option exercises the same real Orion
+index and output in a disposable destination. On December 4 both the fixture
+(`wrk_727d648b273040f9b5b40393dc1d0c62`) and the installed graph
+(`wrk_5b08d00ed03947bab799014c638a01ae`) completed, with 3,216 text pages,
+nine empty or image-only pages and no extraction failures. Each installed
+document's first page was read through the workbench API. Node Status v1.0.4
+can separately count the compact document nodes after the plugin is reloaded.
+These checks do not establish hosted ChatGPT or Claude access.

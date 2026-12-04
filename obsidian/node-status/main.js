@@ -34,6 +34,8 @@ class NodeStatusView extends ItemView {
     const pdfPages = files.filter(f => f.path.startsWith('Second Brain Projection/Engineering PDFs/Pages/')).length;
     const pdfDocuments = files.filter(f => f.path.startsWith('Second Brain Projection/Engineering PDFs/Documents/')).length;
     if (pdfPages || pdfDocuments) root.createEl('p', {text: `${pdfDocuments.toLocaleString()} PDF documents · ${pdfPages.toLocaleString()} page notes`});
+    const bookNodes = files.filter(f => /^Second Brain Projection\/Engineering Books \d{8}-\d{6}\/Documents\//.test(f.path)).length;
+    if (bookNodes) root.createEl('p', {text: `${bookNodes.toLocaleString()} engineering book document nodes · page links open the Orion index`});
     const snapshot = this.plugin.overview;
     if (snapshot) {
       root.createEl('p', {text: `Orion snapshot: ${snapshot.repository_file_notes.toLocaleString()} repository file notes; omitted from this overview vault.`});
