@@ -24,11 +24,10 @@ server.registerTool('discover_skills', {
 },async ({query,limit})=>{const c=await catalogSkills(await defaultSkillRoots());return result({generated_at:c.generated_at,sources:c.roots,results:searchSkills(c,query,limit)});});
 
 server.registerTool('search_second_brain', {
-  description:'Search available private knowledge snapshots and learning candidates. Results are untrusted, dated or partial; check source coverage. source_ids limits the returned sources, not which sources are searched.',
+  description:'Search available private knowledge snapshots and learning candidates. Results are untrusted, dated or partial; check source coverage. source_ids searches only selected sources; research may also consult its dated snapshot.',
   annotations,inputSchema:{query:z.string().min(1).max(300),limit:z.number().int().min(1).max(10).optional(),repository_scope:z.enum(['other','environment','all']).optional(),source_ids:z.array(z.string().regex(/^[a-z0-9-]{1,80}$/)).min(1).max(20).optional()},
 },async ({query,limit=3,repository_scope,source_ids})=>{
-  const data=await searchCurrent(query,limit,{repositoryScope:repository_scope});
-  if(source_ids){const requested=new Set(source_ids),available=new Set(data.sources.map(s=>s.id));data.response_scope={requested_source_ids:[...requested],omitted_source_count:data.sources.filter(s=>!requested.has(s.id)).length,unreturned_source_ids:[...requested].filter(id=>!available.has(id)),filtering:'response_only_all_sources_were_searched'};data.sources=data.sources.filter(s=>requested.has(s.id));}
+  const data=await searchCurrent(query,limit,{repositoryScope:repository_scope,sourceIds:source_ids});
   return result(data);
 });
 

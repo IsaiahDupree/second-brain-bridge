@@ -107,20 +107,29 @@ async function orionSnapshotSearch(sourceId, terms, limit) {
     note_count: found.note_count, lossy_notes: found.lossy_notes, ...(sourceId === 'claude-code-mac' && manifest.session_counts ? {session_counts:manifest.session_counts} : {}), manifest_sha256: found.manifest_sha256, results };
 }
 
-export async function searchSecondBrain(query, limit = 8, { learningRoot, repositoryScope = 'other' } = {}) {
+const SOURCE_IDS = ['agent-memory','research','orion-research','orion-chatgpt-archive','orion-book-knowledge',
+  'orion-claude-code-orion','orion-claude-code-mac','orion-engineering-pdf-pages','orion-graph',
+  'orion-repositories','orion-memory-vault','chatgpt-archive','chatgpt-archive-learnings','learning-candidates'];
+
+export async function searchSecondBrain(query, limit = 8, { learningRoot, repositoryScope = 'other', sourceIds } = {}) {
   if (!['other','environment','all'].includes(repositoryScope)) throw new Error('Invalid repository search scope');
+  if (sourceIds !== undefined && (!Array.isArray(sourceIds) || !sourceIds.length || sourceIds.length > 20 || sourceIds.some(id => typeof id !== 'string' || !/^[a-z0-9-]{1,80}$/.test(id)))) throw new Error('Invalid source IDs');
+  const wanted = sourceIds ? new Set(sourceIds) : null, should = id => !wanted || wanted.has(id);
+  const responseScope = wanted ? {requested_source_ids:[...wanted], omitted_source_count:SOURCE_IDS.filter(id=>!wanted.has(id)).length,
+    unreturned_source_ids:[...wanted].filter(id=>!SOURCE_IDS.includes(id)), filtering:'selected_sources_only',
+    dependency_note:'Research may consult the dated research snapshot as a fallback.'} : undefined;
   const terms = queryTerms(query), count = Math.max(1, Math.min(Number(limit) || 8, 20));
-  if (!terms.length) return { query, generated_at: new Date().toISOString(), sources: [], warning: 'No searchable terms.' };
-  const graphSearch=searchOrionGraph(terms,count).catch(()=>({id:'orion-graph',label:'Obsidian graph · Orion',type:'orion_remote_fts',status:'unavailable',reason:'orion_query_unavailable',results:[]}));
-  const repoSearch=searchOrionRepositories(terms,count,{scope:repositoryScope}).catch(()=>({id:'orion-repositories',label:'Orion project source',type:'orion_remote_fts',status:'unavailable',search_scope:repositoryScope,reason:'repository_index_unavailable',results:[]}));
-  const liveMemory=searchOrionMemory(terms,count).catch(()=>({id:'orion-memory-vault',label:'Memory vault · Orion snapshot',type:'orion_remote_fts',status:'unavailable',reason:'memory_snapshot_unavailable',results:[]}));
-  const resolved = await Promise.all(sources.map(async source => {
+  if (!terms.length) return { query, generated_at: new Date().toISOString(), sources: [], ...(responseScope ? {response_scope:responseScope} : {}), warning: 'No searchable terms.' };
+  const graphSearch=should('orion-graph') ? searchOrionGraph(terms,count).catch(()=>({id:'orion-graph',label:'Obsidian graph · Orion',type:'orion_remote_fts',status:'unavailable',reason:'orion_query_unavailable',results:[]})) : null;
+  const repoSearch=should('orion-repositories') ? searchOrionRepositories(terms,count,{scope:repositoryScope}).catch(()=>({id:'orion-repositories',label:'Orion project source',type:'orion_remote_fts',status:'unavailable',search_scope:repositoryScope,reason:'repository_index_unavailable',results:[]})) : null;
+  const liveMemory=should('orion-memory-vault') ? searchOrionMemory(terms,count).catch(()=>({id:'orion-memory-vault',label:'Memory vault · Orion snapshot',type:'orion_remote_fts',status:'unavailable',reason:'memory_snapshot_unavailable',results:[]})) : null;
+  const resolved = await Promise.all(sources.filter(source=>should(source.id)).map(async source => {
     try { return await (source.type === 'spotlight' ? spotlightSearch(source, terms, count) : searchMemorySnapshot(terms, count)); }
     catch (error) { return { id: source.id, label: source.label, type: source.type, status: 'unavailable', reason: error.code || 'search_failed', results: [] }; }
   }));
-  try {
+  if (should('research') || should('orion-research')) try {
     const snapshot = await orionSnapshotSearch('research', terms, count);
-    resolved.push(snapshot);
+    if (should('orion-research')) resolved.push(snapshot);
     const research = resolved.find(source => source.id === 'research');
     if (research && snapshot.results.length) {
       // Spotlight may be unavailable or silently omit notes. Merge the dated
@@ -137,34 +146,34 @@ export async function searchSecondBrain(query, limit = 8, { learningRoot, reposi
       }
     }
   }
-  catch (error) { resolved.push({ id: 'orion-research', label: 'Research vault · Orion snapshot', type: 'orion_fts_snapshot', status: 'unavailable', reason: error.code || error.message || 'search_failed', results: [] }); }
-  try { resolved.push(await orionSnapshotSearch('chatgpt-archive', terms, count)); }
+  catch (error) { if (should('orion-research')) resolved.push({ id: 'orion-research', label: 'Research vault · Orion snapshot', type: 'orion_fts_snapshot', status: 'unavailable', reason: error.code || error.message || 'search_failed', results: [] }); }
+  if (should('orion-chatgpt-archive')) try { resolved.push(await orionSnapshotSearch('chatgpt-archive', terms, count)); }
   catch (error) { resolved.push({ id: 'orion-chatgpt-archive', label: 'ChatGPT archive · Orion snapshot', type: 'orion_fts_snapshot', status: 'unavailable', reason: error.code || error.message || 'search_failed', results: [] }); }
-  try { resolved.push(await orionSnapshotSearch('book-knowledge', terms, count)); }
+  if (should('orion-book-knowledge')) try { resolved.push(await orionSnapshotSearch('book-knowledge', terms, count)); }
   catch (error) { resolved.push({ id: 'orion-book-knowledge', label: 'Book and technique notes · Orion snapshot', type: 'orion_fts_snapshot', status: 'unavailable', reason: error.code || error.message || 'search_failed', results: [] }); }
-  try { resolved.push(await orionSnapshotSearch('claude-code-orion', terms, count)); }
+  if (should('orion-claude-code-orion')) try { resolved.push(await orionSnapshotSearch('claude-code-orion', terms, count)); }
   catch (error) { resolved.push({ id: 'orion-claude-code-orion', label: 'Orion Claude Code sessions · Orion snapshot', type: 'orion_fts_snapshot', status: 'unavailable', reason: error.code || error.message || 'search_failed', results: [] }); }
-  try { resolved.push(await orionSnapshotSearch('claude-code-mac', terms, count)); }
+  if (should('orion-claude-code-mac')) try { resolved.push(await orionSnapshotSearch('claude-code-mac', terms, count)); }
   catch (error) { resolved.push({ id: 'orion-claude-code-mac', label: 'Mac Claude Code sessions · Orion snapshot', type: 'orion_fts_snapshot', status: 'unavailable', reason: error.code || error.message || 'search_failed', results: [] }); }
-  try { resolved.push(await orionSnapshotSearch('engineering-pdf-pages', terms, count)); }
+  if (should('orion-engineering-pdf-pages')) try { resolved.push(await orionSnapshotSearch('engineering-pdf-pages', terms, count)); }
   catch (error) { resolved.push({ id: 'orion-engineering-pdf-pages', label: 'Engineering PDF pages · Orion snapshot', type: 'orion_fts_snapshot', status: 'unavailable', reason: error.code || error.message || 'search_failed', results: [] }); }
-  resolved.push(await graphSearch);
-  resolved.push(await repoSearch);
-  resolved.push(await liveMemory);
-  try {
+  if (graphSearch) resolved.push(await graphSearch);
+  if (repoSearch) resolved.push(await repoSearch);
+  if (liveMemory) resolved.push(await liveMemory);
+  if (should('chatgpt-archive')) try {
     const archive = await searchArchive(terms.join(' '), count);
     resolved.push(archive);
     const snapshot = resolved.find(source => source.id === 'orion-chatgpt-archive');
     if (snapshot?.status === 'available') snapshot.current_archive_coverage = { conversations: archive.conversations, coverage: archive.coverage, searchable_messages: archive.searchable_messages, observed_at: archive.observed_at, note: 'Current archive inventory; the Orion snapshot is separately dated.' };
   }
   catch { resolved.push({ id: 'chatgpt-archive', label: 'ChatGPT archive', type: 'private_local_fts', status: 'unavailable', reason: 'archive_unavailable', results: [] }); }
-  try { resolved.push(await searchArchiveLearnings(terms.join(' '),{limit:count})); }
+  if (should('chatgpt-archive-learnings')) try { resolved.push(await searchArchiveLearnings(terms.join(' '),{limit:count})); }
   catch { resolved.push({id:'chatgpt-archive-learnings',label:'ChatGPT archive learning candidates',type:'private_archive_heuristics',status:'unavailable',reason:'archive_learnings_unavailable',results:[]}); }
-  try {
+  if (should('learning-candidates')) try {
     const options={learningRoot},candidates = await searchSharedLearnings(terms.join(' '), options, count),state=await listSharedLearnings(options,1000);
     resolved.push({ id: 'learning-candidates', label: 'Shared learning candidates', type: 'bounded_local_records', status: 'available', coverage: 'candidate_records_only', vault_available:state.vault_available, pending_count:state.pending_count, results: candidates.map(c => ({ source_id: 'learning-candidates', candidate_id: c.id, path: c.path, title: c.title, snippet: c.lesson, evidence: 'unverified_candidate', recorded_at: c.recorded_at, project: c.project,storage:c.storage,sync_pending:c.sync_pending })) });
   } catch (error) { resolved.push({ id: 'learning-candidates', label: 'Shared learning candidates', status: 'unavailable', reason: error.code || 'search_failed', results: [] }); }
-  return { query, generated_at: new Date().toISOString(), sources: resolved, warning: 'Search is incomplete by design; verify sources and freshness before relying on a result.' };
+  return { query, generated_at: new Date().toISOString(), sources: resolved, ...(responseScope ? {response_scope:responseScope} : {}), warning: 'Search is incomplete by design; verify sources and freshness before relying on a result.' };
 }
 
 export async function getClaudeCodeSession(id, offset = 0, limit = 10000) {

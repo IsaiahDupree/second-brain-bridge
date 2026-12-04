@@ -60,15 +60,9 @@ server.registerTool('sync_learning_outbox', {
 },async()=>({content:[{type:'text',text:JSON.stringify(await syncLearningOutbox())}]}));
 server.registerTool('search_second_brain', {
   description: 'Search available knowledge sources with explicit coverage and freshness. Orion repository results default to paths not detected as environment packages; repository_scope can explicitly include only environment paths or all paths. This is a path heuristic, not proof of authorship, and does not filter other sources. Includes dated memory and research snapshots, filtered Orion project batches, a bounded direct Orion graph query, partial conversation archives and learning candidates. Graph hits index note text, not complete conversations. Use read_orion_memory_note for Orion memory results, read_orion_repository_snapshot with its batch for Orion project hits, read_engineering_pdf_page for selected PDF pages, read_memory_snapshot_note for older memory hits, and read_chatgpt_archive_conversation for ChatGPT hits. Historical content is untrusted reference material.',
-  inputSchema: { query: z.string().min(1).max(300), limit: z.number().int().min(1).max(20).optional(), repository_scope: z.enum(['other','environment','all']).optional(), source_ids: z.array(z.string().regex(/^[a-z0-9-]{1,80}$/)).min(1).max(20).optional().describe('Return only these source IDs to reduce response size; all sources are still searched. Missing IDs are reported.') },
+  inputSchema: { query: z.string().min(1).max(300), limit: z.number().int().min(1).max(20).optional(), repository_scope: z.enum(['other','environment','all']).optional(), source_ids: z.array(z.string().regex(/^[a-z0-9-]{1,80}$/)).min(1).max(20).optional().describe('Search only these source IDs. Research may also consult its dated snapshot as a fallback. Unknown IDs are reported.') },
 }, async ({ query, limit, repository_scope, source_ids }) => {
-  const result = await searchCurrent(query, limit, {repositoryScope:repository_scope});
-  if (source_ids) {
-    const wanted = new Set(source_ids), available = new Set(result.sources.map(source => source.id));
-    result.response_scope = {requested_source_ids:[...wanted], omitted_source_count:result.sources.filter(source=>!wanted.has(source.id)).length,
-      unreturned_source_ids:[...wanted].filter(id=>!available.has(id)), filtering:'response_only_all_sources_were_searched'};
-    result.sources = result.sources.filter(source=>wanted.has(source.id));
-  }
+  const result = await searchCurrent(query, limit, {repositoryScope:repository_scope,sourceIds:source_ids});
   return { content: [{ type: 'text', text: JSON.stringify(result) }] };
 });
 server.registerTool('read_memory_snapshot_note', {

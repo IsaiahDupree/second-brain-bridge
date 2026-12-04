@@ -14,7 +14,7 @@ test('MCP search can limit returned sources and reports unknown IDs', async () =
     const data = JSON.parse(result.content[0].text);
     assert.deepEqual(data.sources.map(source=>source.id),['agent-memory']);
     assert.deepEqual(data.response_scope.unreturned_source_ids,['not-a-source']);
-    assert.equal(data.response_scope.filtering,'response_only_all_sources_were_searched');
+    assert.equal(data.response_scope.filtering,'selected_sources_only');
     assert.ok(data.response_scope.omitted_source_count>0);
   } finally { await client.close(); }
 });

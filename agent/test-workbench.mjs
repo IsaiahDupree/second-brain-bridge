@@ -71,6 +71,11 @@ test('federated candidate results identify the full learning record', async () =
     assert.equal(match.candidate_id, created.id);
     assert.equal(match.evidence, 'unverified_candidate');
     assert.equal((await getLearning(match.candidate_id, root)).context, 'Bounded test');
+    const focused = await searchSecondBrain('amber otter fixture', 8, {learningRoot:root,sourceIds:['learning-candidates','not-a-source']});
+    assert.deepEqual(focused.sources.map(source=>source.id),['learning-candidates']);
+    assert.equal(focused.sources[0].results[0].candidate_id,created.id);
+    assert.deepEqual(focused.response_scope.unreturned_source_ids,['not-a-source']);
+    assert.equal(focused.response_scope.filtering,'selected_sources_only');
   } finally { await rm(dir, { recursive: true, force: true }); }
 });
 
@@ -85,6 +90,11 @@ test('loopback workbench serves live catalog and rejects hostile hosts and write
     assert.equal(proxied.search_transport, 'local_workbench');
     assert.ok(proxied.sources.some(source => source.id === 'research'));
     assert.ok(proxied.sources.every(source => !Array.isArray(source.results) || source.results.length <= 1));
+    const focused = await searchCurrent('memory', 1, {root:base,sourceIds:['not-a-source']});
+    assert.equal(focused.search_transport,'local_workbench');
+    assert.deepEqual(focused.sources,[]);
+    assert.deepEqual(focused.response_scope.unreturned_source_ids,['not-a-source']);
+    assert.equal((await fetch(base + '/api/search?q=test&source_id=bad%2Fpath')).status,400);
     await assert.rejects(() => searchCurrent('test', 1, {root:'http://localhost:8842'}), /Invalid workbench endpoint/);
     const html = await fetch(base + '/'); assert.match(await html.text(), /Second Brain Workbench/);
     const status = await (await fetch(base + '/api/status')).json();
