@@ -18,9 +18,19 @@ class NodeStatusView extends ItemView {
     const repoFiles = files.filter(f => f.path.startsWith('Second Brain Projection/Repository Snapshots/Files/')).length;
     const repoHubs = files.filter(f => f.path.startsWith('Second Brain Projection/Repository Snapshots/Projects/')).length;
     if (repoFiles || repoHubs) root.createEl('p', {text: `${repoFiles.toLocaleString()} repository file notes · ${repoHubs.toLocaleString()} repository hubs`});
-    const memoryNotes = files.filter(f => f.path.startsWith('Second Brain Projection/Memory Snapshot/Notes/')).length;
-    const memoryHubs = files.filter(f => f.path.startsWith('Second Brain Projection/Memory Snapshot/Folders/')).length;
-    if (memoryNotes || memoryHubs) root.createEl('p', {text: `${memoryNotes.toLocaleString()} memory note nodes · ${memoryHubs.toLocaleString()} memory folder hubs`});
+    const memoryLayers = new Map();
+    for (const file of files) {
+      const match = /^Second Brain Projection\/Memory Snapshot(?: (\d{8}-\d{6}))?\/(Notes|Folders)\//.exec(file.path);
+      if (!match) continue;
+      const key = match[1] || 'legacy', counts = memoryLayers.get(key) || {notes:0,hubs:0};
+      if (match[2] === 'Notes') counts.notes++; else counts.hubs++;
+      memoryLayers.set(key, counts);
+    }
+    for (const [key, counts] of [...memoryLayers.entries()].sort(([a],[b]) => a === 'legacy' ? 1 : b === 'legacy' ? -1 : b.localeCompare(a))) {
+      const label = key === 'legacy' ? 'Legacy memory layer' : `Memory snapshot ${key.slice(0,4)}-${key.slice(4,6)}-${key.slice(6,8)} ${key.slice(9,11)}:${key.slice(11,13)} UTC`;
+      root.createEl('p', {text: `${label}: ${counts.notes.toLocaleString()} note nodes · ${counts.hubs.toLocaleString()} folder hubs`});
+    }
+    if (memoryLayers.size > 1) root.createEl('p', {text:'Snapshot layers overlap; their node counts are not unique memories.', cls:'sb-note'});
     const pdfPages = files.filter(f => f.path.startsWith('Second Brain Projection/Engineering PDFs/Pages/')).length;
     const pdfDocuments = files.filter(f => f.path.startsWith('Second Brain Projection/Engineering PDFs/Documents/')).length;
     if (pdfPages || pdfDocuments) root.createEl('p', {text: `${pdfDocuments.toLocaleString()} PDF documents · ${pdfPages.toLocaleString()} page notes`});

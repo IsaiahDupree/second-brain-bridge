@@ -1,7 +1,7 @@
 {
   "id": "second-brain-node-status",
   "name": "Second Brain Node Status",
-  "version": "1.0.2",
+  "version": "1.0.3",
   "minAppVersion": "1.4.0",
   "description": "Browse vault notes and inspect their indexed connections locally.",
   "author": "Isaiah Dupree",

@@ -2,6 +2,7 @@
 import hashlib
 import io
 import json
+import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -18,6 +19,7 @@ from query_live_memory import query
 from verify_live_memory_index import verify
 from refresh_memory_projection import build as refresh_projection
 from prepare_live_memory_projection_builder import prepare
+from prepare_memory_graph_job import prepare as prepare_graph_job
 from verify_repository_projection_preserved import verify as verify_repositories
 
 
@@ -75,6 +77,17 @@ class StageTest(unittest.TestCase):
                 self.assertNotIn('# Old node',graph)
                 unchanged=verify_repositories(base_archive,out,hashlib.sha256(base_archive.read_bytes()).hexdigest(),projected['archive_sha256'])
                 self.assertEqual(unchanged['repository_files'],1)
+                source=parent/'graph-source';source.mkdir();shutil.copyfile(base_archive,source/'base.tar.gz');shutil.copyfile(index,source/'memory.sqlite')
+                graph_bundle=parent/'graph-job.pyz';pins={'base':hashlib.sha256(base_archive.read_bytes()).hexdigest(),'memory':digest}
+                self.assertEqual(prepare_graph_job(graph_bundle,pins),prepare_graph_job(parent/'graph-copy.pyz',pins))
+                graph_out=parent/'graph-job'/'out';graph_out.mkdir(parents=True)
+                job=subprocess.run([sys.executable,str(graph_bundle),'--source',str(source),'--output',str(graph_out/'knowledge.sqlite'),'--source-id','memory-graph-refresh'],capture_output=True,text=True,check=True)
+                coverage=json.loads(job.stdout);self.assertEqual(coverage['counts']['memory_nodes'],2)
+                self.assertTrue(coverage['prefix'].startswith('Second Brain Projection/Memory Snapshot '))
+                with tarfile.open(graph_out/'memory-graph-overlay.tar.gz','r:gz') as tar:
+                    contents='\n'.join(tar.extractfile(item).read().decode() for item in tar)
+                self.assertIn('[Read current indexed note]',contents)
+                self.assertNotIn('An ordinary engineering note.',contents)
                 bundle=parent/'refresh.pyz';pins=prepare(bundle)
                 self.assertEqual(pins['sha256'],prepare(parent/'refresh-copy.pyz')['sha256'])
                 copy=parent/'new-graph-copy.tar.gz'
