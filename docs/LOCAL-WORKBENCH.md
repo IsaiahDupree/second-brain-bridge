@@ -1871,3 +1871,25 @@ workbench serves the updated page and that the matching batch-121 API read
 succeeds; the workbench regression suite passed. The new view has not yet been
 visually verified in a browser because the unrelated macOS prompt still covers
 the application.
+
+### Compact repository update graph — 2026-12-04
+
+Isolated Orion job `wrk_c1fff183c2bc4c39b0416375225a3972` built the additive
+`Repository Update 20261204-151446` layer from the verified registrations for
+batches 121 through 151. It adds one update hub and 28 project nodes with
+6,020 direct workbench source links. The project edges express recorded folder
+membership, not semantic relationships; the 6,020 source links are not 6,020
+Obsidian nodes. Source contents remain in the dated, filtered Orion indexes.
+The worker checked index and stage-manifest hashes and private ACLs; a real
+disposable graph build preceded installation. All 57 generated wikilinks
+resolved, all 6,020 references were counted and deduplicated, and one source
+from each of the seven batches was read through the workbench API. Rendered
+Obsidian and browser interactions are not yet verified while the separate
+macOS prompt is present.
+
+`scripts/run_orion_repository_delta_graph.py` selects contiguous registered
+batches beginning with `--start-batch` (default 121), checks their pins and
+refuses to replace an existing dated layer. After later batches are registered,
+start a new additive update at the first batch not already represented to avoid
+duplicating earlier project nodes. Node Status v1.0.6 is installed on disk and
+counts update project nodes separately; a plugin reload remains pending.

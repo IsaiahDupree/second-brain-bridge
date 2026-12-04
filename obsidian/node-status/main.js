@@ -18,6 +18,9 @@ class NodeStatusView extends ItemView {
     const repoFiles = files.filter(f => f.path.startsWith('Second Brain Projection/Repository Snapshots/Files/')).length;
     const repoHubs = files.filter(f => f.path.startsWith('Second Brain Projection/Repository Snapshots/Projects/')).length;
     if (repoFiles || repoHubs) root.createEl('p', {text: `${repoFiles.toLocaleString()} repository file notes · ${repoHubs.toLocaleString()} repository hubs`});
+    const repoUpdates = files.filter(f => /^Second Brain Projection\/Repository Update \d{8}-\d{6}\/Projects\//.test(f.path)).length;
+    if (repoUpdates) root.createEl('p', {text: `${repoUpdates.toLocaleString()} repository update project nodes · source links open dated snapshots`});
+    if (repoUpdates) root.createEl('p', {text:'Update layers may overlap earlier project hubs; counts are graph nodes, not unique projects.', cls:'sb-note'});
     const memoryLayers = new Map();
     for (const file of files) {
       const match = /^Second Brain Projection\/Memory Snapshot(?: (\d{8}-\d{6}))?\/(Notes|Folders)\//.exec(file.path);
