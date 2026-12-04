@@ -7,7 +7,7 @@ import re
 import subprocess
 
 HEX=re.compile(r'[a-f0-9]{64}\Z')
-STAGES={'e48fbc5b','8e7a05f7'}
+STAGES={'e48fbc5b','8e7a05f7','85fa3d3b'}
 
 
 def command(batch,stage,manifest):

@@ -1761,3 +1761,26 @@ Node Status v1.0.5 is installed on disk and separates earlier and update
 session-node counts; an Obsidian plugin reload and visual verification remain
 pending while an unrelated macOS prompt covers the application. Update layers
 can overlap, so their counts are not necessarily unique sessions.
+
+### Orion repository batch 121 — 2026-12-04
+
+The current 170-folder Coding inventory still matched the earlier registered
+inventory hash. Stage job `job_0fb81f925dd046e68a421301acf2a040` selected
+1,433 text and code files from folder indices 121–125. The filters excluded
+124 sensitive-looking names and 11 possible-secret contents, among other
+exclusions; these heuristics do not guarantee secret removal or complete
+repository coverage. The staged directory passed a recursive private ACL check.
+Independent verification job `job_83fb384d38af469ca2a0e4d564639a30`
+matched all 1,433 staged files to their then-current source bytes and checked
+the pinned manifest and project inventory. Preparation job
+`job_11089cba6c864446ae5d0cb6db0a599a` checked pins and ACLs and created the
+private index destination. Index job `job_30a6397039f444fb83f8db0a17c3b53d`
+completed, and the existing registration workflow checked its receipts, pins,
+ACLs, index identity and separate query before registration.
+
+Live shared search reports 85,318 records across 34 available batches; a new
+batch-121 result was searched and read from Orion. This total includes 22
+recovered partial shards; folder indices 126–169 and exclusions remain outside
+the full registered stages. The Obsidian repository overview and folder
+browser predate this batch. No semantic relationships or hosted-agent access
+are implied by the search result.
