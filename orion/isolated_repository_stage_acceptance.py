@@ -14,6 +14,7 @@ import subprocess
 import sys
 import tempfile
 import time
+import urllib.error
 import urllib.request
 
 
@@ -116,9 +117,36 @@ def main():
                     '--source',linux_path(source),'--staged',linux_path(staged),'--manifest-sha256',digest(staged/'manifest.json')],capture_output=True,text=True,timeout=60,check=True)
                 checked=json.loads(verify.stdout)
                 if checked.get('verified') is not True or checked.get('verified_files') != 1: raise ValueError('independent fixture verification failed')
+                replay=api('workers.submit',{'job_type':'knowledge.repository_stage','params':params},'repository-stage-fixture-v1')
+                if replay.get('job_id') != jid: raise ValueError('same request created a second job')
+                try:
+                    api('workers.submit',{'job_type':'knowledge.repository_stage','params':{**params,'max_projects':2}},'repository-stage-fixture-v1')
+                except urllib.error.HTTPError as error:
+                    if error.code not in (400,409,500): raise
+                    detail=json.loads(error.read().decode('utf8'))
+                    if 'request_id is already linked to a different worker request' not in str(detail.get('error','')):
+                        raise ValueError('request conflict failed for an unrelated reason')
+                else: raise ValueError('different parameters reused a request ID')
+                # Restart only this disposable API after its fixture job has
+                # completed. This checks retained terminal-state recovery; it
+                # does not claim recovery of a job interrupted while running.
+                process.terminate(); process.wait(timeout=10)
+                process=subprocess.Popen([sys.executable,str(root/'control-api/orion_control_api.py')],cwd=root,env=env,stdout=stdout,stderr=stderr)
+                for _ in range(40):
+                    if process.poll() is not None: raise RuntimeError('restarted isolated API exited')
+                    try:
+                        with urllib.request.urlopen('http://127.0.0.1:18794/api/health',timeout=1): break
+                    except OSError: time.sleep(.5)
+                else: raise RuntimeError('isolated API failed to restart')
+                restored=api('workers.status',{'job_id':jid,'log_limit':100})
+                if restored.get('status') != 'succeeded' or digest(staged/'manifest.json') != checked['manifest_sha256']:
+                    raise ValueError('completed private job did not survive restart')
+                replay_after=api('workers.submit',{'job_type':'knowledge.repository_stage','params':params},'repository-stage-fixture-v1')
+                if replay_after.get('job_id') != jid: raise ValueError('request identity not recovered')
                 print(json.dumps({'isolated':True,'job_type':params and 'knowledge.repository_stage','status':status['status'],
                     'files':checked['verified_files'],'sensitive_name_skipped':1,'private_acl_verified':True,
-                    'manifest_sha256':checked['manifest_sha256'],'production_deployed':False}),flush=True)
+                    'manifest_sha256':checked['manifest_sha256'],'same_request_reused':True,'different_request_rejected':True,
+                    'completed_job_recovered':True,'request_identity_recovered':True,'production_deployed':False}),flush=True)
             finally:
                 process.terminate()
                 try: process.wait(timeout=10)
